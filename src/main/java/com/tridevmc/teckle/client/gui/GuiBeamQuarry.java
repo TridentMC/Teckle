@@ -98,7 +98,6 @@ public class GuiBeamQuarry extends GuiTeckle<ContainerBeamQuarry> {
             // Changing this rebuilds the input, so only do it when it differs.
             if (input.isEditable() == active)
                 input.setEditable(!active);
-            // Keep up with the server unless the value's being typed.
             if (!input.isFocused() && !input.getValue().equals(boundText(field)))
                 input.setValue(boundText(field));
         }

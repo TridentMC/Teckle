@@ -78,16 +78,10 @@ public class ContainerSortingMachine extends TeckleMenu<TileSortingMachine> {
         return TileSortingMachine.DefaultRoute.byMetadata(defaultRoute.getAsInt());
     }
 
-    /**
-     * @return a fresh instance of the machine's current sort mode, for its name and type.
-     */
     public SortMode getSortMode() {
         return SortMode.create(sortMode.getAsInt());
     }
 
-    /**
-     * @return a fresh instance of the machine's current pull mode, for its name and icon.
-     */
     public PullMode getPullMode() {
         return PullMode.create(pullMode.getAsInt());
     }

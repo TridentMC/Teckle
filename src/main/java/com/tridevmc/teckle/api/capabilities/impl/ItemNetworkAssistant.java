@@ -65,9 +65,6 @@ public class ItemNetworkAssistant implements IWorldNetworkAssistant<ItemStack> {
         return neighbourNetworks;
     }
 
-    /**
-     * Gets the positions around a network tile that it could connect to.
-     */
     public static List<BlockPos> getPotentialNeighbourNodes(WorldNetworkTile networkTile, boolean loadChunks) {
         List<BlockPos> neighbourNodes = new ArrayList<>();
         BlockPos pos = networkTile.getPos();

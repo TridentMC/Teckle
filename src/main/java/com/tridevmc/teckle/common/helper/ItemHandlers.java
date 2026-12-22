@@ -30,9 +30,6 @@ public final class ItemHandlers {
         return level.getCapability(Capabilities.Item.BLOCK, pos, face);
     }
 
-    /**
-     * @return true if the stacks are the same item with the same damage.
-     */
     public static boolean isItemEqual(ItemStack a, ItemStack b) {
         return !a.isEmpty() && ItemStack.isSameItem(a, b) && a.getDamageValue() == b.getDamageValue();
     }
@@ -41,9 +38,6 @@ public final class ItemHandlers {
         return handler.getResource(slot).toStack(handler.getAmountAsInt(slot));
     }
 
-    /**
-     * @return the part of the stack that did not fit.
-     */
     public static Stream<ItemStack> stream(ResourceHandler<ItemResource> handler) {
         return IntStream.range(0, handler.size()).mapToObj(slot -> getStack(handler, slot));
     }

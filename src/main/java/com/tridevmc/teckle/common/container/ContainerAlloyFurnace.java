@@ -48,7 +48,6 @@ public class ContainerAlloyFurnace extends TeckleMenu<TileAlloyFurnace> {
 
     @Override
     protected boolean moveIntoMachine(ItemStack stack) {
-        // Fuel goes in the fuel slot before the recipe slots.
         return moveItemStackTo(stack, TileAlloyFurnace.FUEL_SLOT, TileAlloyFurnace.FUEL_SLOT + 1, false)
                 || moveItemStackTo(stack, 0, TileAlloyFurnace.INPUT_SLOTS, false);
     }

@@ -44,9 +44,6 @@ public class AdvancedStackHandlerPool extends SavedData {
         return pool;
     }
 
-    /**
-     * Gets the entry with the given id, creating one if the id is unknown.
-     */
     public AdvancedStackHandlerEntry getOrCreatePoolEntry(@Nullable UUID knownID, BlockPos pos, int handlerSize) {
         AdvancedStackHandlerEntry entry = knownID == null ? null : this.get(knownID);
         if (entry == null) {

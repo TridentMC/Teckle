@@ -112,9 +112,6 @@ public class ClientTravellerManager {
         put(traveller);
     }
 
-    /**
-     * Updates the path of a traveller that's already known.
-     */
     public static void move(CompoundTag data, WorldNetworkPath path, int pathIndex) {
         DummyNetworkTraveller previous = travellers.get(WorldNetworkTraveller.getId(data));
         if (previous == null)

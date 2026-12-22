@@ -40,9 +40,6 @@ import javax.annotation.Nullable;
 import java.util.*;
 import java.util.function.Predicate;
 
-/**
- * Stores all of the networks in a level, and saves them with it.
- */
 public class WorldNetworkDatabase extends SavedData {
 
     private static final Codec<WorldNetworkDatabase> CODEC = CompoundTag.CODEC.xmap(WorldNetworkDatabase::new, WorldNetworkDatabase::save);

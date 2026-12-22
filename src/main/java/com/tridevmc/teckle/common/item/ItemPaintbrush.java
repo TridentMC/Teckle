@@ -33,7 +33,6 @@ import java.util.List;
 
 public class ItemPaintbrush extends Item {
 
-    // The vanilla blocks that can be repainted.
     private static final List<ColorCollection<Block>> PAINTABLE = List.of(Blocks.WOOL, Blocks.CARPET,
             Blocks.STAINED_GLASS, Blocks.STAINED_GLASS_PANE, Blocks.DYED_TERRACOTTA,
             Blocks.CONCRETE, Blocks.CONCRETE_POWDER);

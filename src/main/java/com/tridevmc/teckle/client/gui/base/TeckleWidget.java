@@ -28,7 +28,6 @@ public class TeckleWidget extends PrimitiveElement {
 
     @Override
     public Size measure(Constraints constraints, LayoutProperties ownProperties, List<Size> measuredChildren) {
-        // Widgets are always given a fixed size.
         return new Size(constraints.maxWidth(), constraints.maxHeight());
     }
 

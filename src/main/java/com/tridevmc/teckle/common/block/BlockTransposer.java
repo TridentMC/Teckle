@@ -35,9 +35,6 @@ import net.minecraft.world.level.redstone.Orientation;
 import javax.annotation.Nullable;
 import java.util.function.BiFunction;
 
-/**
- * A directional block that pushes items when it receives a redstone pulse, used by the transposer, filter and breaker.
- */
 public class BlockTransposer extends BlockTeckleEntity {
 
     public static final EnumProperty<Direction> FACING = BlockStateProperties.FACING;

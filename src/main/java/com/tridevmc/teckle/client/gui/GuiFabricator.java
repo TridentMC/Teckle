@@ -34,7 +34,6 @@ public class GuiFabricator extends GuiTeckle<ContainerFabricator> {
 
     @Override
     protected void composeUnderSlots(ICompositionScope panel) {
-        // Real items in the grid are drawn over their templates.
         overlay(panel, (context, x, y, hovered) -> {
             for (int i = 0; i < 9; i++) {
                 int column = i % 3;

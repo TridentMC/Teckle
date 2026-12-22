@@ -180,9 +180,6 @@ public class TileSortingMachine extends TileLitNetworkMember implements MenuProv
         }
     }
 
-    /**
-     * @return the inventory behind the machine, null if there isn't one.
-     */
     @Nullable
     public ResourceHandler<ItemResource> getSource() {
         return ItemHandlers.get(level, worldPosition.relative(getFacing().getOpposite()), getFacing());

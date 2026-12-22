@@ -87,9 +87,6 @@ public class TileFabricator extends BlockEntity implements MenuProvider, ITickin
         templates.setItem(index, stack);
     }
 
-    /**
-     * @return what the template makes, empty if it isn't a recipe.
-     */
     public ItemStack getTemplateResult(ServerLevel level) {
         CraftingInput templateInput = CraftingInput.of(3, 3, templates.getItems());
         return findTemplateRecipe(level, templateInput)

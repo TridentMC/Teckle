@@ -101,7 +101,6 @@ public class TeckleMod {
     }
 
     private void onRegisterCapabilities(RegisterCapabilitiesEvent e) {
-        // Every block entity that's part of a network exposes its network tiles.
         for (var type : List.of(TeckleObjects.tileItemTube, TeckleObjects.tileFilter, TeckleObjects.tileTransposer,
                 TeckleObjects.tileSortingMachine, TeckleObjects.tileRetriever, TeckleObjects.tileBreaker,
                 TeckleObjects.tileBeamQuarry)) {

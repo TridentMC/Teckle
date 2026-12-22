@@ -28,9 +28,6 @@ public abstract class SortModeFullMatchBase extends SortMode {
         super(id, unlocalizedName, type);
     }
 
-    /**
-     * @return the non empty stacks of the given compartment.
-     */
     protected static List<ItemStack> getCompartmentStacks(ResourceHandler<ItemResource> compartment) {
         return ItemHandlers.stream(compartment).filter(s -> !s.isEmpty()).collect(Collectors.toList());
     }

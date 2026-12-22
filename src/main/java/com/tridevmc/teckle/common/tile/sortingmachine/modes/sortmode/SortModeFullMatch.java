@@ -116,9 +116,6 @@ public class SortModeFullMatch extends SortModeFullMatchBase {
         return false;
     }
 
-    /**
-     * @return the total amount of each item the compartment asks for.
-     */
     private List<ItemStack> getRequiredTotals(ResourceHandler<ItemResource> compartment) {
         List<ItemStack> totals = new ArrayList<>();
         for (ItemStack stack : getCompartmentStacks(compartment)) {

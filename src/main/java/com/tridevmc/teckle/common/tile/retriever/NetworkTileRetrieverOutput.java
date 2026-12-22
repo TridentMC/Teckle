@@ -176,7 +176,6 @@ public class NetworkTileRetrieverOutput extends NetworkTileRetrieverBase {
     }
 
     public void incrementSelector() {
-        // Move to the next filter slot with something in it, wrapping around the nine slots.
         for (int offset = 1; offset <= 9; offset++) {
             int newSelectorPos = (selectorPosition + offset) % 9;
             if (!filterData.getHandler().getStackInSlot(newSelectorPos).isEmpty()) {

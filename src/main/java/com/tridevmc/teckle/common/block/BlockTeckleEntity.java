@@ -23,9 +23,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import javax.annotation.Nullable;
 import java.util.function.BiFunction;
 
-/**
- * A block with a block entity, which may be a network member, have a GUI or need to tick.
- */
 public class BlockTeckleEntity extends Block implements EntityBlock {
 
     private final BiFunction<BlockPos, BlockState, BlockEntity> blockEntityFactory;

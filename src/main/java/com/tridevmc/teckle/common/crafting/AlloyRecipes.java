@@ -46,9 +46,6 @@ public final class AlloyRecipes {
         return findSmelting(level, input);
     }
 
-    /**
-     * Furnace recipes only work with a single occupied slot.
-     */
     private static Optional<Match> findSmelting(ServerLevel level, AlloyInput input) {
         int occupiedSlot = -1;
         for (int slot = 0; slot < input.size(); slot++) {

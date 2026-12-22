@@ -90,9 +90,6 @@ public class SortModePartialMatchSelector extends SortMode {
         return true;
     }
 
-    /**
-     * @return true if there's enough of the compartment stack's item in the given stack.
-     */
     private static boolean matches(ItemStack stack, ItemStack compartmentStack) {
         return ItemHandlers.isItemEqual(stack, compartmentStack) && stack.getCount() >= compartmentStack.getCount();
     }

@@ -24,9 +24,6 @@ import javax.annotation.Nullable;
 import java.util.List;
 import java.util.function.Supplier;
 
-/**
- * The base of the machine GUIs, a background texture with slots and widgets placed over it.
- */
 public abstract class GuiTeckle<M extends TeckleMenu<?>> extends ComposedUIContainer<M> {
 
     public static final int WIDTH = 176;
@@ -70,15 +67,9 @@ public abstract class GuiTeckle<M extends TeckleMenu<?>> extends ComposedUIConta
         return element instanceof TeckleWidget || super.isContainerBackground(element);
     }
 
-    /**
-     * Add anything that goes over the background but under the slots here.
-     */
     protected void composeUnderSlots(ICompositionScope panel) {
     }
 
-    /**
-     * Add anything that goes over the background and slots here.
-     */
     protected void composeWidgets(ICompositionScope panel) {
     }
 
@@ -86,20 +77,10 @@ public abstract class GuiTeckle<M extends TeckleMenu<?>> extends ComposedUIConta
         panel.e(widget, element -> element.layout().fixedSize(width, height).margin(x, y, 0, 0));
     }
 
-    /**
-     * Adds decoration covering the whole GUI, positions are relative to the top left of the GUI.
-     */
     protected void overlay(ICompositionScope panel, TeckleWidget.Painter painter) {
         widget(panel, 0, 0, WIDTH, panelHeight, new TeckleWidget(painter, false));
     }
 
-    /**
-     * Adds a clickable area.
-     *
-     * @param secondary whether right clicking does anything.
-     * @param tooltip   what to show when hovered, null for nothing.
-     * @param onClick   called with true if it was a right click.
-     */
     protected void button(ICompositionScope panel, int x, int y, int width, int height, TeckleWidget.Painter painter,
                           boolean secondary, @Nullable Supplier<List<Component>> tooltip, BooleanConsumer onClick) {
         TeckleWidget widget = new TeckleWidget((context, widgetX, widgetY, hovered) -> {
@@ -122,9 +103,6 @@ public abstract class GuiTeckle<M extends TeckleMenu<?>> extends ComposedUIConta
         });
     }
 
-    /**
-     * Draws a tooltip at the mouse, wrapping it if it doesn't fit on either side.
-     */
     private void drawTooltip(IScreenContext context, List<Component> tooltip) {
         int mouseX = (int) context.getMouseX();
         int widest = tooltip.stream().mapToInt(getFont()::width).max().orElse(0);
@@ -139,16 +117,10 @@ public abstract class GuiTeckle<M extends TeckleMenu<?>> extends ComposedUIConta
         context.drawProcessorAsTooltip(lines, mouseX, (int) context.getMouseY(), getFont());
     }
 
-    /**
-     * Sends a button press to the server's menu.
-     */
     protected void press(int buttonId) {
         getMc().gameMode.handleInventoryButtonClick(getMenu().containerId, buttonId);
     }
 
-    /**
-     * Draws part of the GUI's texture.
-     */
     protected void blit(int x, int y, int u, int v, int width, int height) {
         blit(x, y, u, v, width, height, -1);
     }
@@ -158,9 +130,6 @@ public abstract class GuiTeckle<M extends TeckleMenu<?>> extends ComposedUIConta
                 TEXTURE_SIZE, TEXTURE_SIZE, colour);
     }
 
-    /**
-     * Draws part of the GUI's texture tinted the colour of a sheep dyed with the given dye.
-     */
     protected void blit(int x, int y, int u, int v, int width, int height, DyeColor colour) {
         blit(x, y, u, v, width, height, ColorLerper.Type.SHEEP.getColor(colour));
     }

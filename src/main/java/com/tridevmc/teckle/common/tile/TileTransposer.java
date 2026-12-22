@@ -112,9 +112,6 @@ public class TileTransposer extends TileNetworkMember implements ITickingTile {
         return TeckleMod.CONFIG.transposerCooldown;
     }
 
-    /**
-     * Additional data to send along with anything pushed into the network.
-     */
     protected Map<String, Tag> getTravellerData() {
         return Map.of();
     }
@@ -222,9 +219,6 @@ public class TileTransposer extends TileNetworkMember implements ITickingTile {
         pullItemEntities(isPowered());
     }
 
-    /**
-     * Pulls any item entities in front of the input into the buffer.
-     */
     protected void pullItemEntities(boolean increaseDistance) {
         Direction inputFace = getNetworkTile().getOutputFace().getOpposite();
         BlockPos neighbourPos = worldPosition.relative(inputFace);

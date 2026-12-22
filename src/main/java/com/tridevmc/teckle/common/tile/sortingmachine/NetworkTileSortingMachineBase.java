@@ -57,9 +57,6 @@ public abstract class NetworkTileSortingMachineBase extends WorldNetworkTile {
         return null;
     }
 
-    /**
-     * @return the facing of the machine, or null if it isn't loaded.
-     */
     protected Direction getMachineFacing() {
         if (getLevel() != null && getLevel().isLoaded(getPos())) {
             BlockState state = getLevel().getBlockState(getPos());

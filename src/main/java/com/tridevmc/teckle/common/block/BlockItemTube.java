@@ -86,7 +86,6 @@ public class BlockItemTube extends BlockTeckleEntity {
                 connections++;
         }
 
-        // Anything other than exactly two opposing connections is a node.
         boolean straight = false;
         for (Direction.Axis axis : Direction.Axis.values()) {
             straight |= connections == 2

@@ -27,9 +27,6 @@ import net.minecraft.world.item.enchantment.Enchantment;
 
 import javax.annotation.Nullable;
 
-/**
- * Slices silicon boules, surviving crafting with one less use each time.
- */
 public class ItemBlade extends Item {
 
     private static final int USES = 64;

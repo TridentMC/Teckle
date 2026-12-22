@@ -253,11 +253,6 @@ public class TileBeamQuarry extends TileNetworkMember implements MenuProvider, I
         }
     }
 
-    /**
-     * Replaces the block at the given position with a block from the junk supply.
-     *
-     * @return true if there was anything to place.
-     */
     private boolean placeJunk(ServerLevel level, BlockPos pos) {
         AdvancedItemStackHandler supply = getJunkSupply().getHandler();
         for (int slot = 0; slot < supply.getSlots(); slot++) {
