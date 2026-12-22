@@ -33,19 +33,25 @@ public class GuiFabricator extends GuiTeckle<ContainerFabricator> {
     }
 
     @Override
-    protected void composeWidgets(ICompositionScope panel) {
+    protected void composeUnderSlots(ICompositionScope panel) {
+        // Real items in the grid are drawn over their templates.
         overlay(panel, (context, x, y, hovered) -> {
             for (int i = 0; i < 9; i++) {
                 int column = i % 3;
                 int row = i / 3;
                 ItemStack template = getMenu().getTemplate(i);
-                if (template.isEmpty() || getMenu().getSlot(i).hasItem())
+                if (template.isEmpty())
                     continue;
 
                 item(template, x + 8 + column * 18, y + 17 + row * 18);
-                blit(x + 7 + column * 18, y + 16 + row * 18, 7 + column * 18, 16 + row * 18, 18, 18, FADE);
+                blit(x + 7 + column * 18, y + 16 + row * 18, 7, 16, 18, 18, FADE);
             }
+        });
+    }
 
+    @Override
+    protected void composeWidgets(ICompositionScope panel) {
+        overlay(panel, (context, x, y, hovered) -> {
             ItemStack result = getMenu().getResult();
             if (!result.isEmpty())
                 item(result, x + 79, y + 34);

@@ -1,7 +1,9 @@
 package com.tridevmc.teckle.client.gui;
 
 import com.tridevmc.compound.ui.element.TextInput;
+import com.tridevmc.compound.ui.layout.Alignment;
 import com.tridevmc.compound.ui.scope.ICompositionScope;
+import com.tridevmc.compound.ui.text.api.TextInsets;
 import com.tridevmc.teckle.client.gui.base.GuiTeckle;
 import com.tridevmc.teckle.common.container.ContainerBeamQuarry;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -34,8 +36,8 @@ public class GuiBeamQuarry extends GuiTeckle<ContainerBeamQuarry> {
         button(panel, 20, 5, 64, 17, (context, x, y, hovered) -> {
             getActiveGuiGraphics().blitSprite(RenderPipelines.GUI_TEXTURED, hovered ? BUTTON_HIGHLIGHTED : BUTTON, x, y, 64, 17);
             getActiveGuiGraphics().centeredText(getFont(), getMenu().tile.isActive() ? "DEACTIVATE" : "ACTIVATE",
-                    x + 32, y + 5, -1);
-        }, false, null, mouseButton -> press(ContainerBeamQuarry.TOGGLE_BUTTON));
+                    x + 32, y + 4, hovered ? 0xFFFFFFA0 : 0xFFE0E0E0);
+        }, false, null, rightClick -> press(ContainerBeamQuarry.TOGGLE_BUTTON));
 
         overlay(panel, (context, x, y, hovered) -> {
             centeredText(Component.translatable("beamquarry.junktypes"), x + 141, y + 10);
@@ -46,13 +48,19 @@ public class GuiBeamQuarry extends GuiTeckle<ContainerBeamQuarry> {
 
     private TextInput boundInput(int field) {
         TextInput input = new TextInput(boundText(field));
+        // The fields are drawn into the background, the text starts right at their corner.
         input.setBordered(false)
+                .setContentInsets(new TextInsets(0, 0, 0, 0))
+                .setTextAlignment(Alignment.TOP_LEFT)
+                .setTextShadow(true)
+                .setTextColorUneditable(0xFF707070)
                 .setTextColor(-1)
                 .setMaxLength(2)
                 .setFilter(GuiBeamQuarry::isValidBound)
                 .setResponder(text -> {
-                    if (!text.isEmpty() && !text.equals(boundText(field)))
-                        press(ContainerBeamQuarry.getBoundButton(field, Integer.parseInt(text)));
+                    // An emptied field sets the smallest size.
+                    if (!text.equals(boundText(field)))
+                        press(ContainerBeamQuarry.getBoundButton(field, text.isEmpty() ? 1 : Integer.parseInt(text)));
                 });
         return input;
     }
@@ -87,7 +95,9 @@ public class GuiBeamQuarry extends GuiTeckle<ContainerBeamQuarry> {
             if (input == null)
                 continue;
 
-            input.setEditable(!active);
+            // Changing this rebuilds the input, so only do it when it differs.
+            if (input.isEditable() == active)
+                input.setEditable(!active);
             // Keep up with the server unless the value's being typed.
             if (!input.isFocused() && !input.getValue().equals(boundText(field)))
                 input.setValue(boundText(field));

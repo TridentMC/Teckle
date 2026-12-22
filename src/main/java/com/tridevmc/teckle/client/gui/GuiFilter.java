@@ -36,7 +36,7 @@ public class GuiFilter extends GuiTeckle<ContainerFilter> {
             DyeColor colour = getMenu().getColour();
             if (colour != null)
                 blit(x + 1, y + 1, 186, 1, 7, 7, colour);
-        }, true, null, mouseButton -> press(mouseButton == 1
+        }, true, null, rightClick -> press(rightClick
                 ? ContainerFilter.PREVIOUS_COLOUR_BUTTON : ContainerFilter.NEXT_COLOUR_BUTTON));
     }
 }

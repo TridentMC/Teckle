@@ -38,15 +38,15 @@ public class GuiSortingMachine extends GuiTeckle<ContainerSortingMachine> {
 
     @Override
     protected void composeWidgets(ICompositionScope panel) {
+        for (int i = 0; i < 8; i++) {
+            compartmentColour(panel, i);
+        }
+        // Goes over the items and the top of the colour pickers.
         overlay(panel, (context, x, y, hovered) -> {
             int selector = getMenu().getSelectorPosition();
             if (selector != -1)
                 blit(x + 8 + (selector & 3) * 40, y + (selector > 3 ? 65 : 5), 176, 90, 40, 57);
         });
-
-        for (int i = 0; i < 8; i++) {
-            compartmentColour(panel, i);
-        }
         sortTypeSelector(panel);
         sortModeSelector(panel);
         defaultRouteSelector(panel);
@@ -68,7 +68,7 @@ public class GuiSortingMachine extends GuiTeckle<ContainerSortingMachine> {
             return List.of(colour == null
                     ? Component.translatable("tooltip.teckle.colorpicker.none")
                     : Component.translatable("item.minecraft.firework_star." + colour.getName()));
-        }, mouseButton -> press(compartment * 2 + mouseButton));
+        }, rightClick -> press(compartment * 2 + (rightClick ? 1 : 0)));
     }
 
     private void sortTypeSelector(ICompositionScope panel) {
@@ -77,7 +77,7 @@ public class GuiSortingMachine extends GuiTeckle<ContainerSortingMachine> {
             Vector2i icon = getMenu().getSortMode().getSortModeType().textureOffset();
             blit(x, y, icon.x, icon.y, 16, 16);
         }, false, () -> List.of(Component.translatable(getMenu().getSortMode().type.getTranslationKey())
-                .withStyle(ChatFormatting.BOLD)), mouseButton -> press(ContainerSortingMachine.SORT_TYPE_BUTTON));
+                .withStyle(ChatFormatting.BOLD)), rightClick -> press(ContainerSortingMachine.SORT_TYPE_BUTTON));
     }
 
     private void sortModeSelector(ICompositionScope panel) {
@@ -91,7 +91,7 @@ public class GuiSortingMachine extends GuiTeckle<ContainerSortingMachine> {
             String key = getMenu().getSortMode().getTranslationKey();
             return List.of(Component.translatable(key).withStyle(ChatFormatting.BOLD),
                     Component.translatable(key + ".tooltip"));
-        }, mouseButton -> press(ContainerSortingMachine.SORT_MODE_BUTTON));
+        }, rightClick -> press(ContainerSortingMachine.SORT_MODE_BUTTON));
     }
 
     private void defaultRouteSelector(ICompositionScope panel) {
@@ -104,7 +104,7 @@ public class GuiSortingMachine extends GuiTeckle<ContainerSortingMachine> {
                 blit(x, y, route.isBlocked() ? 221 : 212, 0, 9, 9);
             }
         }, true, () -> List.of(Component.translatable(getMenu().getDefaultRoute().getName())
-                .withStyle(ChatFormatting.BOLD)), mouseButton -> press(mouseButton == 1
+                .withStyle(ChatFormatting.BOLD)), rightClick -> press(rightClick
                 ? ContainerSortingMachine.PREVIOUS_ROUTE_BUTTON : ContainerSortingMachine.NEXT_ROUTE_BUTTON));
     }
 
@@ -117,6 +117,6 @@ public class GuiSortingMachine extends GuiTeckle<ContainerSortingMachine> {
             String key = getMenu().getPullMode().getTranslationKey();
             return List.of(Component.translatable(key).withStyle(ChatFormatting.BOLD),
                     Component.translatable(key + ".tooltip"));
-        }, mouseButton -> press(ContainerSortingMachine.PULL_MODE_BUTTON));
+        }, rightClick -> press(ContainerSortingMachine.PULL_MODE_BUTTON));
     }
 }

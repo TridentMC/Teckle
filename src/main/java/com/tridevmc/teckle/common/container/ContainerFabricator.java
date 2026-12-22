@@ -85,8 +85,10 @@ public class ContainerFabricator extends TeckleMenu<TileFabricator> {
 
     @Override
     public void clicked(int slotIndex, int buttonNum, ContainerInput containerInput, Player player) {
-        // Clicking an empty slot of the grid sets the template to whatever's held.
-        if (slotIndex >= 0 && slotIndex < GRID_SLOTS && containerInput == ContainerInput.PICKUP && !slots.get(slotIndex).hasItem()) {
+        // Left clicking an empty slot of the grid sets the template to whatever's held.
+        boolean leftClick = buttonNum == 0
+                && (containerInput == ContainerInput.PICKUP || containerInput == ContainerInput.QUICK_MOVE);
+        if (leftClick && slotIndex >= 0 && slotIndex < GRID_SLOTS && !slots.get(slotIndex).hasItem()) {
             tile.setTemplateSlot(slotIndex, getCarried().isEmpty() ? ItemStack.EMPTY : getCarried().copyWithCount(1));
             return;
         }
@@ -104,7 +106,8 @@ public class ContainerFabricator extends TeckleMenu<TileFabricator> {
 
     @Override
     protected boolean moveIntoMachine(ItemStack stack) {
-        return false;
+        // Only tops up what's already in the grid, nothing can be placed there.
+        return moveItemStackTo(stack, 0, GRID_SLOTS, false);
     }
 
     @Override

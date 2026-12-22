@@ -31,7 +31,7 @@ public class GuiRetriever extends GuiTeckle<ContainerRetriever> {
             DyeColor colour = getMenu().getColour();
             if (colour != null)
                 blit(x + 1, y + 1, 186, 1, 7, 7, colour);
-        }, true, null, mouseButton -> press(mouseButton == 1
+        }, true, null, rightClick -> press(rightClick
                 ? ContainerRetriever.PREVIOUS_COLOUR_BUTTON : ContainerRetriever.NEXT_COLOUR_BUTTON));
 
         toggle(panel, 45, 38, 41, () -> getMenu().matchCount(), "matchcount", "ignorecount",
@@ -49,6 +49,6 @@ public class GuiRetriever extends GuiTeckle<ContainerRetriever> {
             String key = "retrievermode." + (enabled.getAsBoolean() ? enabledKey : disabledKey);
             return List.of(Component.translatable(key).withStyle(ChatFormatting.BOLD),
                     Component.translatable(key + ".tooltip"));
-        }, mouseButton -> press(buttonId));
+        }, rightClick -> press(buttonId));
     }
 }

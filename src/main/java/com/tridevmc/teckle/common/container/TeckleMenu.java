@@ -64,6 +64,10 @@ public abstract class TeckleMenu<T extends BlockEntity> extends CompoundContaine
         return slot::get;
     }
 
+    protected int machineSlots() {
+        return machineSlots;
+    }
+
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
         Slot slot = slots.get(index);

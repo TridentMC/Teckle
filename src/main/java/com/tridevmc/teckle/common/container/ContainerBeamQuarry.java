@@ -4,6 +4,7 @@ import com.tridevmc.teckle.common.TeckleObjects;
 import com.tridevmc.teckle.common.tile.TileBeamQuarry;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.function.IntSupplier;
 
@@ -84,6 +85,12 @@ public class ContainerBeamQuarry extends TeckleMenu<TileBeamQuarry> {
                 field == 2 ? value : tile.right,
                 field == 1 ? value : tile.forward);
         return true;
+    }
+
+    @Override
+    protected boolean moveIntoMachine(ItemStack stack) {
+        // Fills from the end, so the buffer gets items before the junk types.
+        return moveItemStackTo(stack, 0, machineSlots(), true);
     }
 
     @Override

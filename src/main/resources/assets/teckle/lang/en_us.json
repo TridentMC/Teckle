@@ -95,5 +95,14 @@
   "beamquarry.bounds": "Mining Bounds",
   "beamquarry.start": "Start Quarrying",
   "beamquarry.stop": "Stop Quarrying",
-  "teckle.configgui.title": "Teckle Configuration"
+  "teckle.configgui.title": "Teckle Configuration",
+  "teckle.compoundconfig.gui.property.transposerCooldown": "transposerCooldown",
+  "teckle.compoundconfig.gui.property.filterCooldown": "filterCooldown",
+  "teckle.compoundconfig.gui.property.sortingMachineCooldown": "sortingMachineCooldown",
+  "teckle.compoundconfig.gui.property.retrieverCooldown": "retrieverCooldown",
+  "teckle.compoundconfig.gui.property.fabricatorCooldown": "fabricatorCooldown",
+  "teckle.compoundconfig.gui.property.breakerCooldown": "breakerCooldown",
+  "teckle.compoundconfig.gui.property.importFurnaceRecipes": "importFurnaceRecipes",
+  "teckle.compoundconfig.gui.property.databaseCleaningCooldown": "databaseCleaningCooldown",
+  "teckle.compoundconfig.gui.property.skipOreChecks": "skipOreChecks"
 }
