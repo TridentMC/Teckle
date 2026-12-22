@@ -280,6 +280,9 @@ public class WorldNetwork implements IWorldNetwork {
         if (!container.getNode().isLoaded()) {
             networkDB.getRemappedNodes().put(key, to.getNetworkID());
             TeckleLog.debug("Marking node as remapped " + container.getPos());
+        } else {
+            // Loaded nodes save their own network id, so their chunk needs saving.
+            level.blockEntityChanged(container.getPos());
         }
     }
 

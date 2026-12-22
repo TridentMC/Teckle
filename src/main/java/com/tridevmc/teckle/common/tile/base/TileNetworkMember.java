@@ -42,9 +42,6 @@ import net.minecraft.world.level.storage.ValueOutput;
 import javax.annotation.Nullable;
 import java.util.*;
 
-/**
- * A block entity that's part of a world network.
- */
 public abstract class TileNetworkMember extends BlockEntity {
 
     // The beam quarry has the most, with three.
@@ -87,9 +84,6 @@ public abstract class TileNetworkMember extends BlockEntity {
         return attached;
     }
 
-    /**
-     * Rejoins the network this member was saved in, or joins one as a new node.
-     */
     public void attachToNetwork() {
         if (attached || !(level instanceof ServerLevel serverLevel))
             return;
@@ -107,6 +101,7 @@ public abstract class TileNetworkMember extends BlockEntity {
             UUID remapped = database.getRemappedNodes().remove(new WorldNetworkDatabase.NodeKey(worldPosition, face));
             if (remapped != null) {
                 networkID = remapped;
+                serverLevel.blockEntityChanged(worldPosition);
                 TeckleLog.debug("Found a remapped network id for {} mapped id to {}", worldPosition, networkID);
             }
 
@@ -114,8 +109,10 @@ public abstract class TileNetworkMember extends BlockEntity {
                 adopted++;
         }
 
-        if (adopted < tiles.size())
+        if (adopted < tiles.size()) {
             getNetworkAssistant(ItemStack.class).onNodePlaced(serverLevel, worldPosition);
+            serverLevel.blockEntityChanged(worldPosition);
+        }
         serverLevel.invalidateCapabilities(worldPosition);
     }
 
