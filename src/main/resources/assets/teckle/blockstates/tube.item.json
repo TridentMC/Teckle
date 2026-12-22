@@ -1,0 +1,136 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "node": "true"
+      },
+      "apply": {
+        "model": "teckle:block/tube_node"
+      }
+    },
+    {
+      "when": {
+        "up": "true",
+        "node": "false"
+      },
+      "apply": {
+        "model": "teckle:block/tube_leg"
+      }
+    },
+    {
+      "when": {
+        "up": "true",
+        "node": "true"
+      },
+      "apply": {
+        "model": "teckle:block/tube_leg_node"
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "node": "false"
+      },
+      "apply": {
+        "model": "teckle:block/tube_leg",
+        "x": 180
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "node": "true"
+      },
+      "apply": {
+        "model": "teckle:block/tube_leg_node",
+        "x": 180
+      }
+    },
+    {
+      "when": {
+        "north": "true",
+        "node": "false"
+      },
+      "apply": {
+        "model": "teckle:block/tube_leg",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "north": "true",
+        "node": "true"
+      },
+      "apply": {
+        "model": "teckle:block/tube_leg_node",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "south": "true",
+        "node": "false"
+      },
+      "apply": {
+        "model": "teckle:block/tube_leg",
+        "x": 90,
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "south": "true",
+        "node": "true"
+      },
+      "apply": {
+        "model": "teckle:block/tube_leg_node",
+        "x": 90,
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "east": "true",
+        "node": "false"
+      },
+      "apply": {
+        "model": "teckle:block/tube_leg",
+        "x": 90,
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "east": "true",
+        "node": "true"
+      },
+      "apply": {
+        "model": "teckle:block/tube_leg_node",
+        "x": 90,
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "west": "true",
+        "node": "false"
+      },
+      "apply": {
+        "model": "teckle:block/tube_leg",
+        "x": 90,
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "west": "true",
+        "node": "true"
+      },
+      "apply": {
+        "model": "teckle:block/tube_leg_node",
+        "x": 90,
+        "y": 270
+      }
+    }
+  ]
+}

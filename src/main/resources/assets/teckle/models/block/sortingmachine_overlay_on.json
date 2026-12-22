@@ -1,0 +1,6 @@
+{
+  "parent": "teckle:block/machine_overlay",
+  "textures": {
+    "side": "teckle:block/sortingmachineside_on"
+  }
+}

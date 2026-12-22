@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "teckle:siliconboule",
+    "teckle:blade"
+  ],
+  "result": {
+    "id": "teckle:siliconwafer",
+    "count": 16
+  }
+}

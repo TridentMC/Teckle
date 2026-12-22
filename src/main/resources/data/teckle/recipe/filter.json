@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "CCC",
+    "GPG",
+    "CWC"
+  ],
+  "key": {
+    "C": "#c:cobblestones",
+    "G": "#c:ingots/gold",
+    "P": "minecraft:piston",
+    "W": "teckle:siliconwafer_red"
+  },
+  "result": {
+    "id": "teckle:filter"
+  }
+}

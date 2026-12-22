@@ -1,0 +1,26 @@
+{
+  "type": "teckle:alloying",
+  "ingredients": [
+    {
+      "ingredient": "#c:ingots/tin",
+      "count": 1
+    },
+    {
+      "ingredient": "#c:ingots/copper",
+      "count": 3
+    }
+  ],
+  "result": {
+    "id": "teckle:ingot_brass",
+    "count": 4
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:not",
+      "value": {
+        "type": "neoforge:tag_empty",
+        "tag": "c:ingots/tin"
+      }
+    }
+  ]
+}

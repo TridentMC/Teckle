@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "teckle:compacted_bluealloy"
+        }
+      ]
+    }
+  ],
+  "random_sequence": "teckle:blocks/compacted_bluealloy"
+}

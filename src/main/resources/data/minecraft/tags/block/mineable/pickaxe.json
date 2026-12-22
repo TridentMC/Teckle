@@ -1,0 +1,17 @@
+{
+  "values": [
+    "teckle:tube.item",
+    "teckle:filter",
+    "teckle:transposer",
+    "teckle:sortingmachine",
+    "teckle:retriever",
+    "teckle:alloyfurnace",
+    "teckle:fabricator",
+    "teckle:nikolite_ore",
+    "teckle:beamquarry",
+    "teckle:breaker",
+    "teckle:placer",
+    "teckle:compacted_redalloy",
+    "teckle:compacted_bluealloy"
+  ]
+}

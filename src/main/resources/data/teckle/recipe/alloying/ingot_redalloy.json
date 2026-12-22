@@ -1,0 +1,17 @@
+{
+  "type": "teckle:alloying",
+  "ingredients": [
+    {
+      "ingredient": "#c:ingots/copper",
+      "count": 1
+    },
+    {
+      "ingredient": "#c:dusts/redstone",
+      "count": 4
+    }
+  ],
+  "result": {
+    "id": "teckle:ingot_redalloy",
+    "count": 4
+  }
+}

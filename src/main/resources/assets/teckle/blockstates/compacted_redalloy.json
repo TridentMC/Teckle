@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "teckle:block/compacted_redalloy"
+    }
+  }
+}

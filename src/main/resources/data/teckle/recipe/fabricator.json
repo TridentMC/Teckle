@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "BBB",
+    "WCW",
+    "WRW"
+  ],
+  "key": {
+    "B": "#c:ingots/brass",
+    "C": "minecraft:crafting_table",
+    "W": "#minecraft:planks",
+    "R": "#c:dusts/redstone"
+  },
+  "result": {
+    "id": "teckle:fabricator"
+  }
+}

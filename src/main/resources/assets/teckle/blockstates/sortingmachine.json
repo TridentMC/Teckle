@@ -1,42 +1,122 @@
 {
-    "forge_marker": 1,
-    "defaults": {
-        "textures": {
-            "side": "teckle:blocks/sortingmachineside",
-            "particle": "teckle:blocks/sortingmachineside",
-            "out": "teckle:blocks/sortingmachineout",
-            "in": "teckle:blocks/sortingmachinein"
-        },
-        "uvlock": false,
-        "transform": "forge:default-block",
-        "model": "teckle:filter"
+  "multipart": [
+    {
+      "when": {
+        "facing": "up"
+      },
+      "apply": {
+        "model": "teckle:block/sortingmachine"
+      }
     },
-    "variants": {
-        "facing": {
-            "down": {
-                "x": 180,
-                "y": 0
-            },
-            "up": {
-                "x": 0,
-                "y": 0
-            },
-            "north": {
-                "x": 90,
-                "y": 0
-            },
-            "south": {
-                "x": 90,
-                "y": 180
-            },
-            "west": {
-                "x": 90,
-                "y": 270
-            },
-            "east": {
-                "x": 90,
-                "y": 90
-            }
-        }
+    {
+      "when": {
+        "facing": "up",
+        "lit": "true"
+      },
+      "apply": {
+        "model": "teckle:block/sortingmachine_overlay_on"
+      }
+    },
+    {
+      "when": {
+        "facing": "down"
+      },
+      "apply": {
+        "model": "teckle:block/sortingmachine",
+        "x": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "lit": "true"
+      },
+      "apply": {
+        "model": "teckle:block/sortingmachine_overlay_on",
+        "x": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "north"
+      },
+      "apply": {
+        "model": "teckle:block/sortingmachine",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "lit": "true"
+      },
+      "apply": {
+        "model": "teckle:block/sortingmachine_overlay_on",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south"
+      },
+      "apply": {
+        "model": "teckle:block/sortingmachine",
+        "x": 90,
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "lit": "true"
+      },
+      "apply": {
+        "model": "teckle:block/sortingmachine_overlay_on",
+        "x": 90,
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "east"
+      },
+      "apply": {
+        "model": "teckle:block/sortingmachine",
+        "x": 90,
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "lit": "true"
+      },
+      "apply": {
+        "model": "teckle:block/sortingmachine_overlay_on",
+        "x": 90,
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "west"
+      },
+      "apply": {
+        "model": "teckle:block/sortingmachine",
+        "x": 90,
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "lit": "true"
+      },
+      "apply": {
+        "model": "teckle:block/sortingmachine_overlay_on",
+        "x": 90,
+        "y": 270
+      }
     }
+  ]
 }

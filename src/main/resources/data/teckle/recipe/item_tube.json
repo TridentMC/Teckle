@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "BGB"
+  ],
+  "key": {
+    "B": "#c:ingots/brass",
+    "G": "#c:glass_blocks/colorless"
+  },
+  "result": {
+    "id": "teckle:tube.item"
+  }
+}

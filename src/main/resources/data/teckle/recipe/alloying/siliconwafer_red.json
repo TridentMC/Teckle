@@ -1,0 +1,17 @@
+{
+  "type": "teckle:alloying",
+  "ingredients": [
+    {
+      "ingredient": "#c:dusts/redstone",
+      "count": 4
+    },
+    {
+      "ingredient": "teckle:siliconwafer",
+      "count": 1
+    }
+  ],
+  "result": {
+    "id": "teckle:siliconwafer_red",
+    "count": 1
+  }
+}

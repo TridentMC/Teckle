@@ -1,0 +1,26 @@
+modLoader = "javafml"
+loaderVersion = "${loader_version_range}"
+license = "MIT"
+issueTrackerURL = "https://github.com/TridentMC/Teckle/issues"
+authors = "darkevilmac (Programming), TheCodedOne (Programming), CyanideX (Textures), unascribed (Textures), Falkreon (Textures), Elytra Team"
+
+[[mods]]
+modId = "teckle"
+version = "${mod_version}"
+displayName = "Teckle"
+description = "A tech mod that actually updates. Maintained by TheCodedOne"
+logoFile = "assets/teckle/Logo.png"
+
+[[dependencies.teckle]]
+modId = "neoforge"
+type = "required"
+versionRange = "${neo_version_range}"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.teckle]]
+modId = "minecraft"
+type = "required"
+versionRange = "${minecraft_version_range}"
+ordering = "NONE"
+side = "BOTH"

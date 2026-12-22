@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IWI",
+    "BFB",
+    "IRI"
+  ],
+  "key": {
+    "I": "#c:ingots/iron",
+    "W": "teckle:siliconwafer_blue",
+    "B": "#c:ingots/blue_alloy",
+    "F": "teckle:filter",
+    "R": "teckle:siliconwafer_red"
+  },
+  "result": {
+    "id": "teckle:sortingmachine"
+  }
+}
