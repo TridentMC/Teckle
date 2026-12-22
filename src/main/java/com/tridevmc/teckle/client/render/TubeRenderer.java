@@ -28,9 +28,6 @@ import net.neoforged.neoforge.client.model.standalone.StandaloneModelKey;
 import javax.annotation.Nullable;
 import java.util.List;
 
-/**
- * Draws the items travelling through a tube.
- */
 public class TubeRenderer implements BlockEntityRenderer<TileItemTube, TubeRenderState> {
 
     public static final Identifier OUTLINE_MODEL = Identifier.fromNamespaceAndPath("teckle", "block/tube_colour");
@@ -56,7 +53,7 @@ public class TubeRenderer implements BlockEntityRenderer<TileItemTube, TubeRende
         if (level == null)
             return;
 
-        state.rotation = (float) Math.toDegrees((level.getGameTime() % 100000L + partialTicks) / 40F * (180F / Math.PI));
+        state.rotation = (float) ((level.getGameTime() % 100000L + partialTicks) / 40F * (180F / Math.PI));
         for (DummyNetworkTraveller traveller : tube.getNetworkTile().getClientTravellers().values()) {
             ItemStack stack = WorldNetworkTraveller.getStack(traveller.data, level.registryAccess());
             if (stack.isEmpty())
@@ -70,17 +67,14 @@ public class TubeRenderer implements BlockEntityRenderer<TileItemTube, TubeRende
         }
     }
 
-    /**
-     * @return where the traveller is relative to the middle of the tube.
-     */
     private Vec3 getOffset(DummyNetworkTraveller traveller, float partialTicks) {
-        Direction facing = traveller.travelledDistance < 0.5F
+        // The direction has to use the smoothed distance too, or travellers turn before they're drawn reaching the middle.
+        float distance = traveller.travelledDistance - (1F / 10F) * (1F - partialTicks);
+        Direction facing = distance < 0.5F
                 ? WorldNetworkTraveller.getFacingFromVector(traveller.currentNode.getPosition().subtract(traveller.previousNode.getPosition()))
                 : WorldNetworkTraveller.getFacingFromVector(traveller.currentNode.getPosition().subtract(traveller.nextNode.getPosition())).getOpposite();
 
-        // Smooth the variables out, travellers move a tenth of a block every tick.
-        float distance = traveller.travelledDistance - 0.5F - (1F / 10F) * (1F - partialTicks);
-        return Vec3.atLowerCornerOf(facing.getUnitVec3i()).scale(distance);
+        return Vec3.atLowerCornerOf(facing.getUnitVec3i()).scale(distance - 0.5F);
     }
 
     @Override
