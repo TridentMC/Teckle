@@ -30,7 +30,7 @@ public abstract class NetworkTileRetrieverBase extends WorldNetworkTile {
     }
 
     public List<PathNode> getSourceNodes() {
-        return getInputTile().sourceNodes;
+        return getInputTile().getSourceNodes();
     }
 
     public void setOtherTile(NetworkTileRetrieverBase otherTile) {

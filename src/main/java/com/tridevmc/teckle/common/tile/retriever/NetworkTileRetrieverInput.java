@@ -7,6 +7,7 @@ import com.tridevmc.teckle.common.worldnetwork.common.node.NodeContainer;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
 import com.tridevmc.teckle.common.worldnetwork.common.pathing.PathNode;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.IntTag;
@@ -23,7 +24,8 @@ public class NetworkTileRetrieverInput extends NetworkTileRetrieverBase {
     /**
      * Everything the retriever can pull from, closest first.
      */
-    protected final List<PathNode> sourceNodes = new ArrayList<>();
+    private final List<PathNode> sourceNodes = new ArrayList<>();
+    private boolean sourcesOutdated = true;
 
     public NetworkTileRetrieverInput(Level level, BlockPos pos, Direction face) {
         super(level, pos, face);
@@ -36,14 +38,40 @@ public class NetworkTileRetrieverInput extends NetworkTileRetrieverBase {
 
     @Override
     public void setNode(WorldNetworkNode node) {
-        boolean changed = node != getNode();
         super.setNode(node);
+        sourcesOutdated = true;
+    }
 
-        if (changed && node != null) {
-            sourceNodes.clear();
-            for (NodeContainer nodeContainer : node.getNetwork().getNodes()) {
-                if (nodeContainer.getNode().isEndpoint()) {
-                    onNodeAdded(nodeContainer.getNode());
+    @Override
+    public List<PathNode> getSourceNodes() {
+        if (sourcesOutdated && getNode() != null) {
+            sourcesOutdated = false;
+            findSources();
+        }
+        return sourceNodes;
+    }
+
+    private void findSources() {
+        sourceNodes.clear();
+        Queue<PathNode> nodeQueue = new ArrayDeque<>();
+        Set<WorldNetworkNode> iteratedNodes = new ReferenceOpenHashSet<>();
+        nodeQueue.add(new PathNode(null, getNode(), null));
+        iteratedNodes.add(getNode());
+
+        while (!nodeQueue.isEmpty()) {
+            PathNode pathNode = nodeQueue.poll();
+
+            for (Direction direction : Direction.values()) {
+                Direction side = direction.getOpposite();
+                WorldNetworkNode neighbourNode = pathNode.realNode.getNeighbour(direction);
+                if (neighbourNode == null || iteratedNodes.contains(neighbourNode))
+                    continue;
+
+                if (neighbourNode.isEndpoint()) {
+                    sourceNodes.add(new PathNode(pathNode, neighbourNode, side));
+                } else if (neighbourNode.canConnectTo(side)) {
+                    nodeQueue.add(new PathNode(pathNode, neighbourNode, side));
+                    iteratedNodes.add(neighbourNode);
                 }
             }
         }
@@ -55,7 +83,7 @@ public class NetworkTileRetrieverInput extends NetworkTileRetrieverBase {
     }
 
     private boolean isSource(BlockPos pos) {
-        return sourceNodes.stream().anyMatch(pN -> pN.realNode.getPosition().equals(pos));
+        return getSourceNodes().stream().anyMatch(pN -> pN.realNode.getPosition().equals(pos));
     }
 
     @Override
@@ -77,57 +105,12 @@ public class NetworkTileRetrieverInput extends NetworkTileRetrieverBase {
 
     @Override
     public void onNodeAdded(WorldNetworkNode addedNode) {
-        if (!addedNode.isEndpoint() || getNode() == null)
-            return;
-
-        List<PathNode> nodeStack = new ArrayList<>();
-        Set<BlockPos> iteratedPositions = new HashSet<>();
-        Map<BlockPos, Map<Direction, PathNode>> endpoints = new HashMap<>();
-        IWorldNetwork network = getNode().getNetwork();
-
-        nodeStack.add(new PathNode(null, getNode(), null));
-
-        while (!nodeStack.isEmpty()) {
-            PathNode pathNode = nodeStack.remove(nodeStack.size() - 1);
-
-            for (Direction direction : Direction.values()) {
-                BlockPos neighbourPos = pathNode.realNode.getPosition().relative(direction);
-
-                if (!network.isNodePresent(neighbourPos, direction.getOpposite()) ||
-                        iteratedPositions.contains(neighbourPos) ||
-                        (endpoints.containsKey(neighbourPos) &&
-                                endpoints.get(neighbourPos).containsKey(direction.getOpposite()))) {
-                    continue;
-                }
-
-                WorldNetworkNode neighbourNode = network.getNode(neighbourPos, direction.getOpposite());
-
-                if (addedNode.equals(neighbourNode)) {
-                    endpoints.computeIfAbsent(neighbourPos, p -> new EnumMap<>(Direction.class))
-                            .put(direction.getOpposite(), new PathNode(pathNode, neighbourNode, direction.getOpposite()));
-                } else if (neighbourNode.canConnectTo(direction.getOpposite())) {
-                    nodeStack.add(new PathNode(pathNode, neighbourNode, direction.getOpposite()));
-                    iteratedPositions.add(neighbourPos);
-                }
-            }
-        }
-
-        for (Map<Direction, PathNode> faces : endpoints.values()) {
-            for (PathNode endpoint : faces.values()) {
-                if (sourceNodes.stream().noneMatch(pathNode -> pathNode.realNode.getPosition().equals(endpoint.realNode.getPosition())
-                        && pathNode.faceFrom == endpoint.faceFrom)) {
-                    sourceNodes.add(endpoint);
-                }
-            }
-        }
-        sourceNodes.sort(Comparator.comparingInt(pathNode -> pathNode.cost));
-        TeckleLog.debug("Source node added {}, {} known sources", addedNode, sourceNodes.size());
+        sourcesOutdated = true;
     }
 
     @Override
     public void onNodeRemoved(WorldNetworkNode removedNode) {
-        // Remove the node if it's known to us.
-        sourceNodes.removeIf(pN -> pN.realNode.equals(removedNode) || pN.realNode.getPosition().equals(removedNode.getPosition()));
+        sourcesOutdated = true;
     }
 
     @Override

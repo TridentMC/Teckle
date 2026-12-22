@@ -26,6 +26,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 
 import javax.annotation.Nullable;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.UUID;
@@ -39,6 +40,7 @@ public class WorldNetworkNode {
     private Direction capabilityFace = null;
     private IWorldNetwork network;
     private final HashMap<UUID, WorldNetworkTraveller> travellers = new HashMap<>();
+    private final WorldNetworkNode[] neighbours = new WorldNetworkNode[6];
 
     public WorldNetworkNode() {
         this.setPosition(new BlockPos(0, -2048, 0));
@@ -59,6 +61,22 @@ public class WorldNetworkNode {
             createdNode.load(serializedData);
 
         return createdNode;
+    }
+
+    @Nullable
+    public WorldNetworkNode getNeighbour(Direction direction) {
+        WorldNetworkNode neighbour = neighbours[direction.ordinal()];
+        if (neighbour == null) {
+            neighbour = network.getNode(position.relative(direction), direction.getOpposite());
+            if (neighbour == null)
+                neighbour = NONE;
+            neighbours[direction.ordinal()] = neighbour;
+        }
+        return neighbour == NONE ? null : neighbour;
+    }
+
+    public void forgetNeighbours() {
+        Arrays.fill(neighbours, null);
     }
 
     public boolean isLoaded() {

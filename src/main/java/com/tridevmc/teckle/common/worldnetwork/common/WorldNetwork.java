@@ -75,6 +75,7 @@ public class WorldNetwork implements IWorldNetwork {
         positionData.add(this, node);
         networkNodes.putIfAbsent(node.getPosition(), positionData);
         node.setNetwork(this);
+        forgetNeighbours(node.getPosition());
         checkListeners();
 
         listenerContainers().forEach(nodeContainer -> nodeContainer.getNetworkTile().onNodeAdded(node));
@@ -83,6 +84,12 @@ public class WorldNetwork implements IWorldNetwork {
             listenerNodePositions.add(node.getPosition());
         }
         TeckleLog.debug("Registered {} to network {}", node, this);
+    }
+
+    private void forgetNeighbours(BlockPos pos) {
+        getNodeContainersAtPosition(pos).forEach(container -> container.getNode().forgetNeighbours());
+        for (Direction direction : Direction.values())
+            getNodeContainersAtPosition(pos.relative(direction)).forEach(container -> container.getNode().forgetNeighbours());
     }
 
     private List<NodeContainer> listenerContainers() {
@@ -112,7 +119,7 @@ public class WorldNetwork implements IWorldNetwork {
 
     @Override
     public void unregisterNodeAtPosition(BlockPos nodePosition, @Nullable Direction face) {
-        TeckleLog.debug(this + "/Unregistering a node at, " + nodePosition);
+        TeckleLog.debug("{}/Unregistering a node at, {}", this, nodePosition);
         if (networkNodes.containsKey(nodePosition)) {
             PositionData positionData = networkNodes.get(nodePosition);
             List<NodeContainer> removedNodeContainers = positionData.getNodeContainers(this.getNetworkID()).stream()
@@ -133,11 +140,14 @@ public class WorldNetwork implements IWorldNetwork {
             removedNodeContainers.forEach(removedContainer -> listenerContainers()
                     .forEach(nodeContainer -> nodeContainer.getNetworkTile().onNodeRemoved(removedContainer.getNode())));
 
-            // Clean positiondata map of empty positions.
-            networkNodes.values().removeIf(posData -> posData.getNodeContainers(getNetworkID()).isEmpty());
+            removedNodeContainers.forEach(removedContainer -> removedContainer.getNode().forgetNeighbours());
+            forgetNeighbours(nodePosition);
+
+            if (positionData.getNodeContainers(getNetworkID()).isEmpty())
+                networkNodes.remove(nodePosition);
             checkListeners();
         }
-        TeckleLog.debug(this + "/Unregistered node at, " + nodePosition);
+        TeckleLog.debug("{}/Unregistered node at, {}", this, nodePosition);
     }
 
     /**
@@ -229,20 +239,17 @@ public class WorldNetwork implements IWorldNetwork {
     }
 
     @Override
-    public WorldNetwork merge(IWorldNetwork otherNetwork) {
-        int expectedSize = networkNodes.size() + otherNetwork.getNodes().size();
-        TeckleLog.debug("Performing a merge of " + this + " and " + otherNetwork
-                + "\n Expecting a node count of " + expectedSize);
-        WorldNetwork mergedNetwork = new WorldNetwork(this.level, null);
-        this.transferNetworkData(mergedNetwork);
-        otherNetwork.transferNetworkData(mergedNetwork);
+    public IWorldNetwork merge(IWorldNetwork otherNetwork) {
+        if (otherNetwork == this)
+            return this;
 
-        mergedNetwork.listenerContainers().forEach(nodeContainer ->
-                mergedNetwork.getNodes().stream().filter(streamedContainer -> streamedContainer != nodeContainer)
-                        .forEach(streamedContainer -> nodeContainer.getNetworkTile().onNodeAdded(streamedContainer.getNode())));
+        boolean otherIsLarger = otherNetwork.getNodePositions().size() > networkNodes.size();
+        IWorldNetwork larger = otherIsLarger ? otherNetwork : this;
+        IWorldNetwork smaller = otherIsLarger ? this : otherNetwork;
 
-        TeckleLog.debug("Completed merge, resulted in " + mergedNetwork);
-        return mergedNetwork;
+        TeckleLog.debug("Merging {} into {}", smaller, larger);
+        smaller.transferNetworkData(larger);
+        return larger;
     }
 
     @Override
@@ -306,6 +313,7 @@ public class WorldNetwork implements IWorldNetwork {
             removeUnregisteredTravellers();
 
             TeckleLog.debug("Splitting a network...");
+            networks.sort(Comparator.<List<NodeContainer>>comparingInt(List::size).reversed());
             //Start from 1, leave 0 as this network.
             for (int networkNum = 1; networkNum < networks.size(); networkNum++) {
                 List<NodeContainer> newNetworkData = networks.get(networkNum);

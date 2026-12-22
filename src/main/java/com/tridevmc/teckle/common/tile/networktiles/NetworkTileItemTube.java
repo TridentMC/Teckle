@@ -2,7 +2,6 @@ package com.tridevmc.teckle.common.tile.networktiles;
 
 import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
-import com.tridevmc.teckle.common.tile.TileItemTube;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
 import net.minecraft.core.BlockPos;
@@ -15,7 +14,7 @@ import javax.annotation.Nullable;
 
 public class NetworkTileItemTube extends WorldNetworkTile {
 
-    private DyeColor cachedColour = null;
+    private DyeColor colour = null;
 
     public NetworkTileItemTube(Level level, BlockPos pos, Direction face) {
         super(level, pos, face);
@@ -44,11 +43,11 @@ public class NetworkTileItemTube extends WorldNetworkTile {
 
     @Nullable
     public DyeColor getColour() {
-        if (getLevel() != null && getLevel().isLoaded(getPos()) && getLevel().getBlockEntity(getPos()) instanceof TileItemTube tube) {
-            this.cachedColour = tube.getColour();
-        }
+        return this.colour;
+    }
 
-        return this.cachedColour;
+    public void setColour(@Nullable DyeColor colour) {
+        this.colour = colour;
     }
 
     @Override
@@ -61,13 +60,13 @@ public class NetworkTileItemTube extends WorldNetworkTile {
 
     @Override
     protected void load(CompoundTag tag) {
-        this.cachedColour = tag.getInt("colour").map(DyeColor::byId).orElse(null);
+        this.colour = tag.getInt("colour").map(DyeColor::byId).orElse(null);
     }
 
     @Override
     public String toString() {
         return "NetworkTileItemTube{" +
-                "cachedColour=" + cachedColour +
+                "colour=" + colour +
                 ", node=" + getNode() +
                 '}';
     }

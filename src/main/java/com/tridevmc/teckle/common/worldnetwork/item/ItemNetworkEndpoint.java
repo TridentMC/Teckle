@@ -26,7 +26,13 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 
+import java.util.HashSet;
+import java.util.Set;
+
 public class ItemNetworkEndpoint extends WorldNetworkEndpoint {
+
+    private final Set<ItemResource> refusedItems = new HashSet<>();
+    private long refusedTick = -1;
 
     public ItemNetworkEndpoint(IWorldNetwork network, BlockPos pos, Direction capabilityFace) {
         super(network, pos, capabilityFace);
@@ -50,11 +56,21 @@ public class ItemNetworkEndpoint extends WorldNetworkEndpoint {
             return false;
 
         ItemStack stack = traveller.getStack();
-        return ItemHandlers.insert(itemHandler, stack, true).getCount() != stack.getCount();
+        if (ItemHandlers.insert(itemHandler, stack, true).getCount() != stack.getCount())
+            return true;
+
+        refusedItems.add(ItemResource.of(stack));
+        return false;
     }
 
     @Override
     public boolean canAcceptTraveller(WorldNetworkTraveller traveller, Direction from) {
-        return super.canAcceptTraveller(traveller, from) && canInject(traveller, from);
+        long tick = getNetwork().getLevel().getGameTime();
+        if (refusedTick != tick) {
+            refusedTick = tick;
+            refusedItems.clear();
+        }
+        return !refusedItems.contains(ItemResource.of(traveller.getStack()))
+                && super.canAcceptTraveller(traveller, from) && canInject(traveller, from);
     }
 }

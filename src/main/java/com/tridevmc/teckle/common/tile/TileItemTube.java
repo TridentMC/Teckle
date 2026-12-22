@@ -52,14 +52,17 @@ public class TileItemTube extends TileNetworkMember {
 
     public void setColour(@Nullable DyeColor colour) {
         this.colour = colour;
+        getNetworkTile().setColour(colour);
         setChanged();
         if (level != null)
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
     }
 
     public NetworkTileItemTube getNetworkTile() {
-        if (networkTile == null && level != null)
+        if (networkTile == null && level != null) {
             networkTile = new NetworkTileItemTube(level, worldPosition, null);
+            networkTile.setColour(colour);
+        }
         return networkTile;
     }
 
@@ -78,6 +81,7 @@ public class TileItemTube extends TileNetworkMember {
         if (!(tile instanceof NetworkTileItemTube tubeTile))
             return false;
         networkTile = tubeTile;
+        networkTile.setColour(colour);
         return true;
     }
 
@@ -96,6 +100,8 @@ public class TileItemTube extends TileNetworkMember {
         super.loadAdditional(input);
         DyeColor previous = this.colour;
         this.colour = input.getInt("colour").map(DyeColor::byId).orElse(null);
+        if (networkTile != null)
+            networkTile.setColour(colour);
         if (previous != colour && level != null && level.isClientSide()) {
             // The colour is part of the tube's model, redraw it.
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_IMMEDIATE);

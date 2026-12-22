@@ -47,7 +47,8 @@ public class TeckleLog {
     public static void debug(String message, Object... params) {
         if (INDEV)
             LOG.info(message, params);
-        sendToDeveloper(String.format(message, params));
+        if (developerPlayer != null)
+            sendToDeveloper(String.format(message, params));
     }
 
     public static void debug(String message, Throwable t) {

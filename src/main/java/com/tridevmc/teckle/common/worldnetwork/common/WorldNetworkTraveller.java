@@ -26,6 +26,7 @@ import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
 import com.tridevmc.teckle.common.worldnetwork.common.pathing.EndpointData;
 import com.tridevmc.teckle.common.worldnetwork.common.pathing.PathNode;
 import com.tridevmc.teckle.common.worldnetwork.common.pathing.WorldNetworkPath;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -58,6 +59,8 @@ public class WorldNetworkTraveller {
     public List<ImmutablePair<WorldNetworkNode, Direction>> triedEndpoints = new ArrayList<>();
     public HashMap<String, IDropAction> dropActions = new HashMap<>();
     protected WorldNetworkEntryPoint entryPoint;
+    private Tag cachedStackTag;
+    private ItemStack cachedStack = ItemStack.EMPTY;
     private BiPredicate<WorldNetworkNode, Direction> endpointPredicate = (o0, o1) -> true;
 
     public WorldNetworkTraveller(CompoundTag data) {
@@ -108,7 +111,12 @@ public class WorldNetworkTraveller {
     }
 
     public ItemStack getStack() {
-        return getStack(data, network.getLevel().registryAccess());
+        Tag stackTag = data.get("stack");
+        if (stackTag != cachedStackTag) {
+            cachedStackTag = stackTag;
+            cachedStack = getStack(data, network.getLevel().registryAccess());
+        }
+        return cachedStack.copy();
     }
 
     public void setStack(ItemStack stack) {
@@ -139,14 +147,22 @@ public class WorldNetworkTraveller {
         return getFacingFromVector(nextNode.getPosition().subtract(currentNode.getPosition())).getOpposite();
     }
 
+    @Nullable
+    private WorldNetworkNode getNeighbour(WorldNetworkNode node, Direction direction) {
+        // The current node may have been replaced since the traveller entered it, its neighbours can't be trusted.
+        if (node == currentNode)
+            return network.getNode(node.getPosition().relative(direction), direction.getOpposite());
+        return node.getNeighbour(direction);
+    }
+
     private List<EndpointData> findClosestEndpoints(PathNode root, boolean initial) {
         Queue<PathNode> nodeQueue = new ArrayDeque<>();
-        Set<BlockPos> iteratedPositions = new HashSet<>();
+        Set<WorldNetworkNode> iteratedNodes = new ReferenceOpenHashSet<>();
         List<EndpointData> endpoints = new ArrayList<>();
         EndpointData returnData = null;
 
         nodeQueue.add(root);
-        iteratedPositions.add(root.realNode.getPosition());
+        iteratedNodes.add(root.realNode);
 
         while (!nodeQueue.isEmpty()) {
             PathNode pathNode = nodeQueue.poll();
@@ -154,15 +170,13 @@ public class WorldNetworkTraveller {
                 break; // Everything left is further away.
 
             for (Direction direction : Direction.values()) {
-                BlockPos neighbourPos = pathNode.realNode.getPosition().relative(direction);
                 Direction side = direction.getOpposite();
-                boolean isEntryPoint = entryPoint.getPosition().equals(neighbourPos);
-
-                if (iteratedPositions.contains(neighbourPos) || initial && isEntryPoint)
+                WorldNetworkNode neighbourNode = getNeighbour(pathNode.realNode, direction);
+                if (neighbourNode == null || iteratedNodes.contains(neighbourNode))
                     continue;
 
-                WorldNetworkNode neighbourNode = network.getNode(neighbourPos, side);
-                if (neighbourNode == null || !neighbourNode.canAcceptTraveller(this, side))
+                boolean isEntryPoint = entryPoint.getPosition().equals(neighbourNode.getPosition());
+                if (initial && isEntryPoint || !neighbourNode.canAcceptTraveller(this, side))
                     continue;
 
                 if (neighbourNode.isEndpoint() && !triedEndpoints.contains(new ImmutablePair<>(neighbourNode, side))
@@ -173,7 +187,7 @@ public class WorldNetworkTraveller {
                         returnData = new EndpointData(new PathNode(pathNode, entryPoint.getEndpoint(), side), side);
                 } else if (!neighbourNode.isEndpoint() && neighbourNode.canConnectTo(side)) {
                     nodeQueue.add(new PathNode(pathNode, neighbourNode, side));
-                    iteratedPositions.add(neighbourPos);
+                    iteratedNodes.add(neighbourNode);
                 }
             }
         }
@@ -187,7 +201,7 @@ public class WorldNetworkTraveller {
     @Nullable
     private EndpointData findFurthestNode(PathNode cameFrom) {
         Queue<PathNode> nodeQueue = new ArrayDeque<>();
-        Set<BlockPos> iteratedPositions = new HashSet<>();
+        Set<WorldNetworkNode> iteratedNodes = new ReferenceOpenHashSet<>();
         PathNode furthest = null;
 
         // The current node isn't marked as iterated, going there and back is better than nothing in a short tube.
@@ -197,20 +211,16 @@ public class WorldNetworkTraveller {
             PathNode pathNode = nodeQueue.poll();
 
             for (Direction direction : Direction.values()) {
-                BlockPos neighbourPos = pathNode.realNode.getPosition().relative(direction);
                 Direction side = direction.getOpposite();
-                if (iteratedPositions.contains(neighbourPos))
-                    continue;
-
-                WorldNetworkNode neighbourNode = network.getNode(neighbourPos, side);
-                if (neighbourNode == null || neighbourNode.isEndpoint() || !neighbourNode.canAcceptTraveller(this, side))
+                WorldNetworkNode neighbourNode = getNeighbour(pathNode.realNode, direction);
+                if (neighbourNode == null || iteratedNodes.contains(neighbourNode) || neighbourNode.isEndpoint() || !neighbourNode.canAcceptTraveller(this, side))
                     continue;
 
                 PathNode neighbourPathNode = new PathNode(pathNode, neighbourNode, side);
                 if (furthest == null || neighbourPathNode.cost > furthest.cost)
                     furthest = neighbourPathNode;
                 nodeQueue.add(neighbourPathNode);
-                iteratedPositions.add(neighbourPos);
+                iteratedNodes.add(neighbourNode);
             }
         }
 

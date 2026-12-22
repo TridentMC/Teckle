@@ -115,7 +115,7 @@ public interface IWorldNetwork {
      * @param otherNetwork the network to merge with.
      * @return the resulting network from the merge.
      */
-    WorldNetwork merge(IWorldNetwork otherNetwork);
+    IWorldNetwork merge(IWorldNetwork otherNetwork);
 
     /**
      * Transfer all network information to the given network.
