@@ -100,9 +100,6 @@ public class WorldNetwork implements IWorldNetwork {
                 && container.getNode().getNetworkTile().listenToNetworkChange();
     }
 
-    /**
-     * Verifies that all listeners are still valid.
-     */
     private void checkListeners() {
         listenerNodePositions.removeIf(pos -> !networkNodes.containsKey(pos)
                 || networkNodes.get(pos).getNodeContainers(getNetworkID()).stream().noneMatch(WorldNetwork::isListener));
@@ -163,16 +160,14 @@ public class WorldNetwork implements IWorldNetwork {
     @Override
     @Nullable
     public WorldNetworkNode getNode(BlockPos pos, @Nullable Direction capFace) {
-        Stream<NodeContainer> stream = getNodeContainersAtPosition(pos).stream();
-
-        stream = stream.filter(nC -> nC.getFacing() == null || capFace == null || nC.getFacing() == capFace);
-
-        if (capFace != null) {
-            // Prefer the node that's on the requested face.
-            stream = stream.sorted(Comparator.comparingInt(o -> o.getFacing() == capFace ? 0 : 1));
+        WorldNetworkNode faceless = null;
+        for (NodeContainer container : getNodeContainersAtPosition(pos)) {
+            if (capFace == null || container.getFacing() == capFace)
+                return container.getNode();
+            if (container.getFacing() == null && faceless == null)
+                faceless = container.getNode();
         }
-
-        return stream.findFirst().map(NodeContainer::getNode).orElse(null);
+        return faceless;
     }
 
     @Override
@@ -205,7 +200,7 @@ public class WorldNetwork implements IWorldNetwork {
         traveller.network = this;
         travellers.put(traveller.getId(), traveller);
         if (send)
-            new TravellerDataMessage(TravellerDataMessage.Action.REGISTER, traveller)
+            new TravellerDataMessage(TravellerDataMessage.Action.REGISTER, traveller, true)
                     .sendToAllWatching(level, traveller.currentNode.getPosition());
     }
 
