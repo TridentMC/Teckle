@@ -9,7 +9,7 @@ modId = "teckle"
 version = "${mod_version}"
 displayName = "Teckle"
 description = "A tech mod that actually updates. Maintained by TheCodedOne"
-logoFile = "assets/teckle/Logo.png"
+bannerFile = "assets/teckle/Logo.png"
 
 [[dependencies.teckle]]
 modId = "neoforge"

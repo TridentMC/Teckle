@@ -1,6 +1,7 @@
 {
   "ambientocclusion": false,
   "textures": {
+    "particle": "teckle:block/itemtube.full",
     "0": "teckle:block/itemtube.full",
     "1": "teckle:block/itemtube.full.colour"
   },

@@ -2,6 +2,7 @@
   "parent": "minecraft:block/block",
   "ambientocclusion": false,
   "textures": {
+    "particle": "teckle:block/itemtube.full",
     "0": "teckle:block/itemtube.node",
     "1": "teckle:block/itemtube.node.colour",
     "2": "teckle:block/itemtube.full",

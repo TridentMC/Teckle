@@ -1,6 +1,0 @@
-{
-    "parent": "teckle:block/filter",
-    "textures": {
-        "side": "teckle:blocks/filterSideOff"
-    }
-}

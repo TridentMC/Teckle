@@ -10,7 +10,7 @@
   "block.teckle.nikolite_ore": "Nikolite Ore",
   "block.teckle.beamquarry": "Beam Quarry",
   "block.teckle.breaker": "Breaker",
-  "block.teckle.placer": "Deployer",
+  "block.teckle.placer": "Deployer (NOT IMPLEMENTED - DO NOT PLACE)",
   "block.teckle.compacted_redalloy": "Red Alloy Block",
   "block.teckle.compacted_bluealloy": "Blue Alloy Block",
   "item.teckle.paintbrush_white": "White Paintbrush",
