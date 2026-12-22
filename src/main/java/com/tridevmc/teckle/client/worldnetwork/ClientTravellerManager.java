@@ -41,12 +41,17 @@ public class ClientTravellerManager {
 
     private static final List<UUID> travellersToRemove = new ArrayList<>();
     private static final HashMap<UUID, DummyNetworkTraveller> travellers = new HashMap<>();
+    // Reroutes wait for the next tick, when travellers have been drawn exactly as far as they've travelled.
+    private static final HashMap<UUID, Runnable> pendingReroutes = new HashMap<>();
 
     @SubscribeEvent
     public static void onTickEvent(ClientTickEvent.Pre e) {
         Level clientWorld = Minecraft.getInstance().level;
         if (clientWorld == null || Minecraft.getInstance().isPaused())
             return;
+
+        List.copyOf(pendingReroutes.values()).forEach(Runnable::run);
+        pendingReroutes.clear();
 
         // Move the travellers between tiles and increase their travelled distance.
         for (DummyNetworkTraveller traveller : travellers.values()) {
@@ -55,7 +60,7 @@ public class ClientTravellerManager {
                     if (traveller.travelledDistance >= 1.25F)
                         travellersToRemove.add(traveller.getId());
                 } else {
-                    traveller.travelledDistance = 0;
+                    traveller.travelledDistance -= 1F;
                     traveller.previousNode = traveller.currentNode;
                     traveller.currentNode = traveller.nextNode;
                     traveller.nextNode = traveller.activePath.next();
@@ -87,6 +92,7 @@ public class ClientTravellerManager {
         if (e.getLevel().isClientSide()) {
             travellers.clear();
             travellersToRemove.clear();
+            pendingReroutes.clear();
         }
     }
 
@@ -109,6 +115,42 @@ public class ClientTravellerManager {
         }
         traveller.nextNode = path.next();
         traveller.travelledDistance = travelledDistance;
+
+        if (travellers.containsKey(traveller.getId())) {
+            pendingReroutes.put(traveller.getId(), () -> reroute(traveller));
+        } else {
+            put(traveller);
+        }
+    }
+
+    /**
+     * The server's position can be a tick ahead or behind, so this carries on from where the traveller was drawn.
+     */
+    private static void reroute(DummyNetworkTraveller traveller) {
+        DummyNetworkTraveller old = travellers.get(traveller.getId());
+        if (old != null) {
+            BlockPos current = traveller.currentNode.getPosition();
+            WorldNetworkNode leavingTo = null;
+
+            if (current.equals(old.currentNode.getPosition())) {
+                traveller.travelledDistance = old.travelledDistance;
+                traveller.previousNode = old.previousNode;
+                leavingTo = old.nextNode;
+            } else if (current.equals(old.nextNode.getPosition())) {
+                traveller.travelledDistance = old.travelledDistance - 1F;
+                traveller.previousNode = old.currentNode;
+            } else if (current.equals(old.previousNode.getPosition())) {
+                traveller.travelledDistance = old.travelledDistance + 1F;
+                leavingTo = old.currentNode;
+            }
+
+            if (leavingTo != null && traveller.travelledDistance > 0.5F
+                    && !leavingTo.getPosition().equals(traveller.nextNode.getPosition())) {
+                traveller.travelledDistance = 1F - traveller.travelledDistance;
+                traveller.previousNode = leavingTo;
+            }
+            removeTraveller(traveller.data, true);
+        }
         put(traveller);
     }
 
@@ -126,8 +168,7 @@ public class ClientTravellerManager {
             traveller.nextNode = path.next();
         }
 
-        removeTraveller(data, true);
-        put(traveller);
+        pendingReroutes.put(traveller.getId(), () -> reroute(traveller));
     }
 
     /**
@@ -138,6 +179,7 @@ public class ClientTravellerManager {
      *                  or if it should enter the queue for the next tick.
      */
     public static void removeTraveller(CompoundTag data, boolean immediate) {
+        pendingReroutes.remove(WorldNetworkTraveller.getId(data));
         if (!immediate) {
             travellersToRemove.add(WorldNetworkTraveller.getId(data));
         } else {

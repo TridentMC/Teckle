@@ -218,7 +218,7 @@ public class WorldNetworkTraveller {
     }
 
     public void genPath(boolean attemptReroute) {
-        boolean turnBack = travelledDistance >= 0.6F;
+        boolean turnBack = travelledDistance > 0.5F;
         PathNode cameFrom = new PathNode(null, turnBack ? nextNode : previousNode, null);
 
         List<EndpointData> endpoints = findClosestEndpoints(new PathNode(cameFrom, currentNode, null), false);
@@ -244,8 +244,8 @@ public class WorldNetworkTraveller {
         this.currentNode = path.next();
         this.nextNode = path.next();
         this.activePath = path;
-        // The extra tenth is the step it takes this tick.
-        this.travelledDistance = turnBack ? 1.1F - travelledDistance : Math.min(travelledDistance, 0.5F);
+        if (turnBack)
+            this.travelledDistance = 1F - travelledDistance;
         this.network = currentNode.getNetwork();
     }
 
@@ -367,7 +367,6 @@ public class WorldNetworkTraveller {
                         boolean didInject = ((WorldNetworkEndpoint) nextNode).inject(this, injectionFace);
 
                         if (!didInject) {
-                            sendUnregister();
                             triedEndpoints.add(new ImmutablePair<>(nextNode, injectionFace));
                             previousNode.unregisterTraveller(this);
                             currentNode.unregisterTraveller(this);
@@ -384,7 +383,6 @@ public class WorldNetworkTraveller {
                     }
                 } else if (nextNode.getPosition().equals(activePath.getEnd().realNode.getPosition())) {
                     // Wandered as far as it can go.
-                    sendUnregister();
                     currentNode.unregisterTraveller(this);
                     travelledDistance -= 1F;
                     previousNode = currentNode;
@@ -393,7 +391,7 @@ public class WorldNetworkTraveller {
                     currentNode.registerTraveller(this);
                     sendRegister();
                 } else {
-                    travelledDistance = 0;
+                    travelledDistance -= 1F;
                     previousNode = currentNode;
                     currentNode = nextNode;
                     nextNode = activePath.next();
@@ -413,15 +411,9 @@ public class WorldNetworkTraveller {
         genPath(true);
         currentNode.registerTraveller(this);
 
-        sendUnregister();
         if (travelledDistance > 0.5F)
             travelledDistance = 0.5F;
         sendRegister();
-    }
-
-    private void sendUnregister() {
-        new TravellerDataMessage(TravellerDataMessage.Action.UNREGISTER, this)
-                .sendToAllWatching(network.getLevel(), currentNode.getPosition());
     }
 
     private void sendRegister() {
@@ -536,10 +528,8 @@ public class WorldNetworkTraveller {
         if (!network.isNodePresent(nextNode.getPosition())) {
             WorldNetworkPath lastPath = activePath;
             genPath(true);
-            if (activePath != lastPath) {
-                sendUnregister();
+            if (activePath != lastPath)
                 sendRegister();
-            }
             return;
         }
 
