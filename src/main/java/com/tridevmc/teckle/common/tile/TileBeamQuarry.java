@@ -339,9 +339,6 @@ public class TileBeamQuarry extends TileNetworkMember implements MenuProvider, I
         return !state.isAir() && state.getDestroySpeed(level, pos) > 0;
     }
 
-    /**
-     * @return true if the quarry has been started.
-     */
     public boolean isActive() {
         return getBlockState().getValue(BlockBeamQuarry.ACTIVE);
     }

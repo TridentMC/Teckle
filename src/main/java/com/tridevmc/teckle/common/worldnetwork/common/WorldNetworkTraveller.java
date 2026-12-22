@@ -17,7 +17,6 @@
 package com.tridevmc.teckle.common.worldnetwork.common;
 
 import com.tridevmc.teckle.api.IWorldNetwork;
-import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.network.messages.clientbound.TravellerDataMessage;
 import com.tridevmc.teckle.common.network.messages.clientbound.TravellerMoveMessage;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEndpoint;

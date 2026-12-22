@@ -1,9 +1,7 @@
 package com.tridevmc.teckle.common.tile.retriever;
 
 import com.tridevmc.teckle.api.IWorldNetwork;
-import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
-import com.tridevmc.teckle.common.worldnetwork.common.node.NodeContainer;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
 import com.tridevmc.teckle.common.worldnetwork.common.pathing.PathNode;

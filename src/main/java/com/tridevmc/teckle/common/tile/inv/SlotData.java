@@ -5,9 +5,6 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 
-/**
- * A single slot of an inventory.
- */
 public class SlotData {
 
     public final ResourceHandler<ItemResource> itemHandler;

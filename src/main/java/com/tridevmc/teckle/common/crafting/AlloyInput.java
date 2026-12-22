@@ -5,9 +5,6 @@ import net.minecraft.world.item.crafting.RecipeInput;
 
 import java.util.List;
 
-/**
- * The contents of an alloy furnace's input slots.
- */
 public record AlloyInput(List<ItemStack> stacks) implements RecipeInput {
 
     @Override

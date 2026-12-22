@@ -20,7 +20,6 @@ import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
 import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.network.messages.clientbound.TravellerDataMessage;
-import com.tridevmc.teckle.common.network.messages.clientbound.TravellerMoveMessage;
 import com.tridevmc.teckle.common.worldnetwork.common.node.NodeContainer;
 import com.tridevmc.teckle.common.worldnetwork.common.node.PositionData;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;

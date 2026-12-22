@@ -198,7 +198,6 @@ public class ItemNetworkAssistant implements IWorldNetworkAssistant<ItemStack> {
                 return;
 
             if (neighbourNetworkTile.getNode() != null && neighbourNetworkTile.getNode().getNetwork() != null) {
-                // Already part of another network, which this one now connects to.
                 network.merge(neighbourNetworkTile.getNode().getNetwork());
             } else {
                 WorldNetworkNode neighbourNode = neighbourNetworkTile.createNode(network, neighbourPos);

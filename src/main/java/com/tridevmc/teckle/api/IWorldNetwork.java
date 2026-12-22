@@ -16,7 +16,6 @@
 
 package com.tridevmc.teckle.api;
 
-import com.tridevmc.teckle.common.worldnetwork.common.WorldNetwork;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import com.tridevmc.teckle.common.worldnetwork.common.node.NodeContainer;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
