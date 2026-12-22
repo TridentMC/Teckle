@@ -16,381 +16,141 @@
 
 package com.tridevmc.teckle.common.tile;
 
-import com.tridevmc.teckle.api.IWorldNetwork;
-import com.tridevmc.teckle.api.capabilities.CapabilityWorldNetworkTile;
-import com.tridevmc.teckle.api.capabilities.IWorldNetworkAssistant;
-import com.tridevmc.teckle.client.gui.GuiFilter;
-import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.TeckleMod;
-import com.tridevmc.teckle.common.block.BlockFilter;
+import com.tridevmc.teckle.common.TeckleObjects;
 import com.tridevmc.teckle.common.container.ContainerFilter;
-import com.tridevmc.teckle.common.tile.base.IElementProvider;
+import com.tridevmc.teckle.common.helper.ItemHandlers;
 import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerEntry;
-import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerPool;
 import com.tridevmc.teckle.common.tile.networktiles.NetworkTileFilter;
 import com.tridevmc.teckle.common.tile.networktiles.NetworkTileTransposer;
-import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkDatabase;
-import com.tridevmc.teckle.common.worldnetwork.common.node.NodeContainer;
-import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
-import com.google.common.collect.ImmutableMap;
-import net.minecraft.block.BlockSourceImpl;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.dispenser.BehaviorDefaultDispenseItem;
-import net.minecraft.dispenser.PositionImpl;
-import net.minecraft.entity.item.EntityItem;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.EnumDyeColor;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagInt;
-import net.minecraft.network.NetworkManager;
-import net.minecraft.network.play.server.SPacketUpdateTileEntity;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ITickable;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.fml.common.FMLCommonHandler;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import net.minecraftforge.items.CapabilityItemHandler;
-import net.minecraftforge.items.IItemHandler;
-import org.apache.commons.lang3.tuple.Pair;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import java.util.UUID;
 
-public class TileFilter extends TileTransposer implements ITickable, IElementProvider {
+public class TileFilter extends TileTransposer implements MenuProvider {
 
-    public EnumDyeColor colour = null;
-    public UUID filterID;
-    public AdvancedStackHandlerEntry filterData;
-    private NetworkTileFilter networkTile;
+    public DyeColor colour = null;
+    private UUID filterID;
+    private AdvancedStackHandlerEntry filterData;
 
-    private int cooldown = 0;
+    public TileFilter(BlockPos pos, BlockState state) {
+        super(TeckleObjects.tileFilter.get(), pos, state);
+    }
 
-    @Override
-    public void validate() {
-        try {
-            AdvancedStackHandlerPool pool = AdvancedStackHandlerPool.getPool(world);
-            this.bufferData = pool.getOrCreatePoolEntry(bufferID, getPos(), 9);
-            this.bufferID = bufferData.getId();
-
-            this.filterData = pool.getOrCreatePoolEntry(filterID, getPos(), 9);
-            this.filterID = filterData.getId();
-
-            if (networkTile == null)
-                this.networkTile = new NetworkTileFilter(this);
-
-            this.networkTile.filterData = this.filterData;
-            this.networkTile.bufferData = this.bufferData;
-            this.networkTile.filterID = this.filterID;
-            this.networkTile.bufferID = this.bufferID;
-
-            this.tileEntityInvalid = false;
-        } catch (Exception e) {
-            TeckleLog.error("Failed to validate transposer. {}", e);
+    public AdvancedStackHandlerEntry getFilterData() {
+        if (filterData == null) {
+            filterData = getPoolEntry(filterID, 9);
+            filterID = filterData.getId();
         }
+        return filterData;
     }
 
     @Override
-    protected NetworkTileTransposer getNetworkTile() {
-        return networkTile;
-    }
-
-    @Nullable
-    @Override
-    public SPacketUpdateTileEntity getUpdatePacket() {
-        return new SPacketUpdateTileEntity(this.pos, 0, getUpdateTag());
+    protected NetworkTileTransposer createNetworkTile() {
+        return new NetworkTileFilter(level, worldPosition, null);
     }
 
     @Override
-    public NBTTagCompound getUpdateTag() {
-        NBTTagCompound tagCompound = super.getUpdateTag();
-        if (colour != null) {
-            tagCompound.setInteger("colour", colour.getMetadata());
-        } else {
-            tagCompound.removeTag("colour");
-        }
-
-        return tagCompound;
+    protected void fillNetworkTile(NetworkTileTransposer tile) {
+        super.fillNetworkTile(tile);
+        ((NetworkTileFilter) tile).filterData = getFilterData();
     }
 
     @Override
-    public void onDataPacket(NetworkManager net, SPacketUpdateTileEntity pkt) {
-        handleUpdateTag(pkt.getNbtCompound());
+    protected int getPushCooldown() {
+        return TeckleMod.CONFIG.filterCooldown;
     }
 
     @Override
-    public void handleUpdateTag(NBTTagCompound tag) {
-        this.colour = !tag.hasKey("colour") ? null : EnumDyeColor.byMetadata(tag.getInteger("colour"));
-        readFromNBT(tag);
+    protected Map<String, Tag> getTravellerData() {
+        return colour == null ? Map.of() : Map.of("colour", IntTag.valueOf(colour.getId()));
     }
 
-    /**
-     * Attempt to push to our network, by pulling from our input position.
-     *
-     * @return true if a push occurred, false otherwise.
-     */
     @Override
-    public boolean tryPush() {
-        boolean result = false;
-        if (cooldown > 0)
-            return result;
-        try {
-            TileEntity potentialInsertionTile = world.getTileEntity(pos.offset(networkTile.getOutputFace()));
-            boolean destinationIsAir = world.isAirBlock(pos.offset(networkTile.getOutputFace()));
-            boolean hasInsertionDestination = potentialInsertionTile != null && ((networkTile.getNode() != null && networkTile.getNode().getNetwork() != null)
-                    || (potentialInsertionTile.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, networkTile.getOutputFace().getOpposite())));
+    protected int getExtractionCount() {
+        return 8;
+    }
 
-            if (!world.isRemote && (hasInsertionDestination || destinationIsAir)) {
-                WorldNetworkEntryPoint thisNode = (WorldNetworkEntryPoint) networkTile.getNode();
-                EnumFacing facing = networkTile.getOutputFace();
+    @Override
+    protected ItemStack extractFrom(ResourceHandler<ItemResource> source) {
+        boolean filtered = getFilterData().getHandler().stream().anyMatch(stack -> !stack.isEmpty());
 
-                ItemStack extractionData = getExtractionData(facing);
-
-                if (!extractionData.isEmpty()) {
-                    if (hasInsertionDestination) {
-                        result = attemptInsertion(potentialInsertionTile, thisNode, extractionData);
-                    } else {
-                        result = ejectExtractionData(facing, extractionData);
-                    }
-                }
-
+        if (!filtered) {
+            for (int slot = 0; slot < source.size(); slot++) {
+                ItemStack extracted = ItemHandlers.extract(source, slot, 64, false);
+                if (!extracted.isEmpty())
+                    return extracted;
             }
-        } catch (NullPointerException e) {
-            boolean nullCheck = networkTile == null;
-            String debugInfo = "NTile " + (nullCheck ? "null" : networkTile.toString());
-            nullCheck = nullCheck || networkTile.getNode() == null;
-            debugInfo += " node " + (nullCheck ? "null" : networkTile.getNode().toString());
-            nullCheck = nullCheck || networkTile.getNode().getNetwork() == null;
-            debugInfo += " network " + (nullCheck ? "null" : networkTile.getNode().getNetwork().toString());
-            TeckleLog.error("****************Teckle Encountered An Error*******************");
-            TeckleLog.error("Caught NPE in tryPush!, {}", this);
-            TeckleLog.error("Here's some useful debug info, {}", debugInfo);
-            e.printStackTrace();
-            TeckleLog.error("**************************************************************");
+            return ItemStack.EMPTY;
         }
-        cooldown = TeckleMod.CONFIG.filterCooldown;
-        return result;
-    }
 
-    private boolean ejectExtractionData(EnumFacing facing, ItemStack extractionData) {
-        BlockSourceImpl coords = new BlockSourceImpl(world, pos);
-        double d0 = coords.getX() + 0.7D * (double) networkTile.getOutputFace().getXOffset();
-        double d1 = coords.getY() + 0.7D * (double) networkTile.getOutputFace().getYOffset();
-        double d2 = coords.getZ() + 0.7D * (double) networkTile.getOutputFace().getZOffset();
-        BehaviorDefaultDispenseItem.doDispense(world, extractionData, 6, facing, new PositionImpl(d0, d1, d2));
+        for (ItemStack stack : getFilterData().getHandler().getStacks()) {
+            if (stack.isEmpty())
+                continue;
 
-        return true;
-    }
-
-    private boolean attemptInsertion(TileEntity potentialInsertionTile, WorldNetworkEntryPoint thisNode, ItemStack extractionData) {
-        IWorldNetworkAssistant<ItemStack> networkAssistant = getNetworkAssistant(ItemStack.class);
-        ImmutableMap<String, NBTBase> additionalData = colour == null ? ImmutableMap.of() : ImmutableMap.of("colour", new NBTTagInt(colour.getMetadata()));
-        ItemStack remaining = networkAssistant.insertData(thisNode, potentialInsertionTile.getPos(), extractionData,
-                additionalData, false, false).copy();
-
-        remaining = reinsertOrDrop(remaining);
-
-        return remaining.isEmpty();
-    }
-
-    private ItemStack getExtractionData(EnumFacing facing) {
-        ItemStack extractionData = ItemStack.EMPTY;
-
-        if (bufferData == null)
-            return extractionData;
-
-        // Check if the buffer is empty first...
-        int bufferSlot = -1;
-        for (int i = 0; i < bufferData.getHandler().getSlots(); i++) {
-            if (!bufferData.getHandler().getStackInSlot(i).isEmpty()) {
-                bufferSlot = i;
-                break;
+            int countToExtract = stack.getCount() > 1 ? stack.getCount() : stack.getMaxStackSize();
+            for (int slot = 0; slot < source.size(); slot++) {
+                ItemStack extractTest = ItemHandlers.extract(source, slot, countToExtract, true);
+                if (ItemHandlers.isItemEqual(extractTest, stack)) {
+                    return ItemHandlers.extract(source, slot, countToExtract, false);
+                }
             }
         }
 
-        if (bufferSlot != -1) {
-            extractionData = bufferData.getHandler().extractItem(bufferSlot, 8, false);
-        } else {
-            BlockPos inputPos = pos.offset(facing.getOpposite());
-            TileEntity tile = world.getTileEntity(inputPos);
-            if (tile != null && tile.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, facing)) {
-                IItemHandler itemHandler = tile.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, facing);
+        return ItemStack.EMPTY;
+    }
 
-                if (filterData.getHandler().stream().anyMatch(itemStack -> !itemStack.isEmpty())) {
-                    for (ItemStack stack : filterData.getHandler().getStacks()) {
-                        if (!extractionData.isEmpty())
-                            break;
-                        if (stack.isEmpty())
-                            continue;
-
-                        for (int slot = 0; slot < itemHandler.getSlots() && extractionData.isEmpty(); slot++) {
-                            int countToExtract = stack.getCount() > 1 ? stack.getCount() : stack.getMaxStackSize();
-                            ItemStack extractTest = itemHandler.extractItem(slot, countToExtract, true);
-                            if (extractTest.isItemEqual(stack)) {
-                                extractionData = itemHandler.extractItem(slot, countToExtract, false);
-                            }
-                        }
-                    }
-                } else {
-                    for (int slot = 0; slot < itemHandler.getSlots() && extractionData.isEmpty(); slot++) {
-                        extractionData = itemHandler.extractItem(slot, 64, false);
-                    }
-                }
-            }
-        }
-        return extractionData;
+    public void setColour(@Nullable DyeColor colour) {
+        this.colour = colour;
+        setChanged();
     }
 
     @Override
-    public boolean shouldRefresh(World world, BlockPos pos, IBlockState oldState, IBlockState newSate) {
-        return oldState.getBlock() != newSate.getBlock() && super.shouldRefresh(world, pos, oldState, newSate);
+    public Component getDisplayName() {
+        return getBlockState().getBlock().getName();
     }
 
     @Override
-    public void update() {
-        if (world.isRemote || networkTile.getNode() == null || networkTile.getNode().getNetwork() == null)
-            return;
-
-        if (cooldown > 0) {
-            cooldown--;
-        }
-
-        pullItemEntities(isPowered());
+    public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player player) {
+        return new ContainerFilter(containerId, inventory, this);
     }
 
     @Override
-    public void readFromNBT(NBTTagCompound tag) {
-        super.readFromNBT(tag);
-
-        this.colour = !tag.hasKey("colour") ? null : EnumDyeColor.byMetadata(tag.getInteger("colour"));
-
-        if (FMLCommonHandler.instance().getEffectiveSide().isServer()) {
-            if (tag.hasKey("filterData")) {
-                // Handles legacy inventories that were stored directly on tiles.
-                validate();
-                filterData.getHandler().deserializeNBT(tag.getCompoundTag("filterData"));
-                bufferData.getHandler().deserializeNBT(tag.getCompoundTag("buffer"));
-                tag.removeTag("filterData");
-                tag.removeTag("buffer");
-            } else {
-                AdvancedStackHandlerPool pool = AdvancedStackHandlerPool.getPool(world.provider.getDimension());
-                if (tag.hasUniqueId("buffer")) {
-                    this.bufferID = tag.getUniqueId("buffer");
-                    this.bufferData = pool.get(bufferID);
-                }
-                if (tag.hasUniqueId("filter")) {
-                    this.filterID = tag.getUniqueId("filter");
-                    this.filterData = pool.get(filterID);
-                }
-            }
-
-            UUID networkID = tag.hasKey("networkIDLeast") ? tag.getUniqueId("networkID") : null;
-            int dimID = tag.getInteger("databaseID");
-            if (networkID == null) {
-                getNetworkAssistant(ItemStack.class).onNodePlaced(world, pos);
-            } else {
-                WorldNetworkDatabase networkDB = WorldNetworkDatabase.getNetworkDB(dimID);
-                Optional<Pair<BlockPos, EnumFacing>> any = networkDB.getRemappedNodes().keySet().stream()
-                        .filter(pair -> pair.getLeft() == getPos() && pair.getValue() == networkTile.getCapabilityFace())
-                        .findAny();
-                if (any.isPresent()) {
-                    networkID = networkDB.getRemappedNodes().remove(any.get());
-                    TeckleLog.debug("Found a remapped network id for " + pos.toString() + " mapped id to " + networkID);
-                }
-
-                IWorldNetwork network = WorldNetworkDatabase.getNetworkDB(dimID).get(networkID);
-                for (NodeContainer container : network.getNodeContainersAtPosition(pos)) {
-                    if (container.getFacing() == null && container.getNetworkTile() instanceof NetworkTileFilter) {
-                        networkTile = (NetworkTileFilter) container.getNetworkTile();
-                        break;
-                    }
-                }
-            }
-            validate();
-        }
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        super.preRemoveSideEffects(pos, state);
+        removePoolEntry(getFilterData());
     }
 
     @Override
-    public NBTTagCompound writeToNBT(NBTTagCompound tag) {
-        if (colour != null) {
-            tag.setInteger("colour", colour.getMetadata());
-        } else {
-            tag.removeTag("colour");
-        }
-
-        if (FMLCommonHandler.instance().getEffectiveSide().isServer()) {
-            if (bufferData == null || filterData == null)
-                validate();
-            tag.setUniqueId("buffer", bufferData.getId());
-            tag.setUniqueId("filter", filterData.getId());
-
-            tag.setInteger("databaseID", getWorld().provider.getDimension());
-            if (networkTile.getNode() == null)
-                getNetworkAssistant(ItemStack.class).onNodePlaced(world, pos);
-            tag.setUniqueId("networkID", networkTile.getNode().getNetwork().getNetworkID());
-        }
-
-        return super.writeToNBT(tag);
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        this.colour = input.getInt("colour").map(DyeColor::byId).orElse(null);
+        this.filterID = input.read("filter", UUIDUtil.CODEC).orElse(this.filterID);
     }
 
     @Override
-    public List<EntityItem> getItemsInBlockPos(BlockPos pos) {
-        return world.getEntitiesWithinAABB(EntityItem.class, new AxisAlignedBB(pos.getX() - 0.5, pos.getY() - 0.5, pos.getZ() - 0.5, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        if (colour != null)
+            output.putInt("colour", colour.getId());
+        if (filterID != null)
+            output.store("filter", UUIDUtil.CODEC, filterID);
     }
-
-    public boolean isUsableByPlayer(EntityPlayer player) {
-        return this.world.getTileEntity(this.pos) == this && player.getDistanceSq((double) this.pos.getX() + 0.5D, (double) this.pos.getY() + 0.5D, (double) this.pos.getZ() + 0.5D) <= 64.0D;
-    }
-
-    @Override
-    public <T> T getCapability(@Nonnull Capability<T> capability, @Nullable EnumFacing facing) {
-        if (capability == CapabilityWorldNetworkTile.NETWORK_TILE_CAPABILITY)
-            return (T) networkTile;
-        return super.getCapability(capability, facing);
-    }
-
-    @Override
-    public boolean hasCapability(@Nonnull Capability<?> capability, @Nullable EnumFacing facing) {
-        return capability == CapabilityWorldNetworkTile.NETWORK_TILE_CAPABILITY || super.hasCapability(capability, facing);
-    }
-
-    @Override
-    public void setWorld(World worldIn) {
-        super.setWorld(worldIn);
-        if (networkTile != null)
-            networkTile.setWorld(worldIn);
-    }
-
-    @Override
-    protected void setWorldCreate(World worldIn) {
-        super.setWorldCreate(worldIn);
-        // Mojang's method doesnt do this because they were drunk or something idk.
-        setWorld(worldIn);
-    }
-
-    @Override
-    public Object getServerElement(EntityPlayer player) {
-        return new ContainerFilter(this, player);
-    }
-
-    @Override
-    @SideOnly(Side.CLIENT)
-    public Object getClientElement(EntityPlayer player) {
-        return new GuiFilter(this, player);
-    }
-
-    @Override
-    public boolean isPowered() {
-        return world.getBlockState(pos).getValue(BlockFilter.TRIGGERED);
-    }
-
 }

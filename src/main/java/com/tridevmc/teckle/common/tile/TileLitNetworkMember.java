@@ -1,84 +1,76 @@
 package com.tridevmc.teckle.common.tile;
 
-import com.tridevmc.teckle.common.network.messages.clientbound.TileLitMessage;
+import com.tridevmc.teckle.common.tile.base.ITickingTile;
 import com.tridevmc.teckle.common.tile.base.TileNetworkMember;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.network.NetworkManager;
-import net.minecraft.network.play.server.SPacketUpdateTileEntity;
-import net.minecraft.util.ITickable;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
-import javax.annotation.Nullable;
+/**
+ * A network member that lights up while it's working.
+ */
+public abstract class TileLitNetworkMember extends TileNetworkMember implements ITickingTile {
 
-public class TileLitNetworkMember extends TileNetworkMember implements ITickable {
+    // Long enough for the light to be seen after a short pulse.
+    private static final int LIT_TICKS = 4;
 
-    private boolean isLit;
+    private boolean powered;
+    private int litTicks;
+
+    protected TileLitNetworkMember(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+        super(type, pos, state);
+    }
 
     @Override
-    public void update() {
-        if (world.isRemote)
-            return;
-
-        if (isLit()) {
-            if (!world.isBlockPowered(pos)) {
-                setLit(false);
-                new TileLitMessage(this).sendToAllWatching(this);
-            }
+    public void tick() {
+        if (isLit() && !level.hasNeighborSignal(worldPosition) && --litTicks <= 0) {
+            setLit(false);
         }
     }
 
-    @Override
-    public void readFromNBT(NBTTagCompound compound) {
-        super.readFromNBT(compound);
-        setLit(compound.getBoolean("isLit"));
-    }
-
-    @Override
-    public NBTTagCompound writeToNBT(NBTTagCompound compound) {
-        compound.setBoolean("isLit", isLit());
-        return super.writeToNBT(compound);
+    /**
+     * Tracks the redstone signal of the block.
+     *
+     * @return true if this is the start of a pulse.
+     */
+    public boolean updatePower(boolean hasSignal) {
+        boolean pulsed = hasSignal && !powered;
+        powered = hasSignal;
+        setChanged();
+        if (hasSignal)
+            setTriggered();
+        return pulsed;
     }
 
     public void setTriggered() {
-        if (!isLit()) {
-            setLit(true);
-            new TileLitMessage(this).sendToAllWatching(this);
+        litTicks = LIT_TICKS;
+        setLit(true);
+    }
+
+    public boolean isLit() {
+        return getBlockState().getValue(BlockStateProperties.LIT);
+    }
+
+    public void setLit(boolean lit) {
+        BlockState state = level.getBlockState(worldPosition);
+        if (state.hasProperty(BlockStateProperties.LIT) && state.getValue(BlockStateProperties.LIT) != lit) {
+            level.setBlock(worldPosition, state.setValue(BlockStateProperties.LIT, lit), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         }
     }
 
     @Override
-    public void onLoad() {
-        if (world.isRemote) new TileLitMessage(this).sendToAllWatching(this);
-    }
-
-    @Nullable
-    @Override
-    public SPacketUpdateTileEntity getUpdatePacket() {
-        return new SPacketUpdateTileEntity(this.pos, 0, getUpdateTag());
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        powered = input.getBooleanOr("powered", false);
     }
 
     @Override
-    public NBTTagCompound getUpdateTag() {
-        return this.writeToNBT(new NBTTagCompound());
-    }
-
-    @Override
-    public void onDataPacket(NetworkManager net, SPacketUpdateTileEntity pkt) {
-        this.readFromNBT(pkt.getNbtCompound());
-    }
-
-    @Override
-    public boolean shouldRefresh(World world, BlockPos pos, IBlockState oldState, IBlockState newSate) {
-        return oldState.getBlock() != newSate.getBlock() && super.shouldRefresh(world, pos, oldState, newSate);
-    }
-
-    public boolean isLit() {
-        return isLit;
-    }
-
-    public void setLit(boolean lit) {
-        isLit = lit;
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        output.putBoolean("powered", powered);
     }
 }

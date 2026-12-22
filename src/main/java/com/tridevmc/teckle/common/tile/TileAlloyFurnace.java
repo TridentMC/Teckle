@@ -16,195 +16,232 @@
 
 package com.tridevmc.teckle.common.tile;
 
-import com.tridevmc.teckle.client.gui.GuiAlloyFurnace;
+import com.tridevmc.teckle.common.tile.base.ITickingTile;
+import com.tridevmc.teckle.common.TeckleObjects;
 import com.tridevmc.teckle.common.block.BlockAlloyFurnace;
 import com.tridevmc.teckle.common.container.ContainerAlloyFurnace;
-import com.tridevmc.teckle.common.crafting.AlloyRecipe;
+import com.tridevmc.teckle.common.crafting.AlloyInput;
 import com.tridevmc.teckle.common.crafting.AlloyRecipes;
-import com.tridevmc.teckle.common.tile.base.IElementProvider;
 import com.tridevmc.teckle.common.tile.inv.AdvancedItemStackHandler;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.tileentity.TileEntityFurnace;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ITickable;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import net.minecraftforge.items.CapabilityItemHandler;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.ItemHandlerHelper;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.component.CookingFuel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
-import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.BiPredicate;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
-public class TileAlloyFurnace extends TileEntity implements ITickable, IElementProvider {
+public class TileAlloyFurnace extends BlockEntity implements MenuProvider, ITickingTile {
 
-    public AlloyRecipe activeRecipe;
+    public static final int INPUT_SLOTS = 9;
+    public static final int FUEL_SLOT = 9;
+    public static final int OUTPUT_SLOT = 10;
+    public static final int COOK_TIME = 200;
+
     public int fuelBurnTime, currentFuelWorth, cookTime;
 
-    public BiPredicate<Integer, ItemStack> insertCheck = (slot, stack) -> {
-        if (slot == 9) {
-            // Fuel slot
-            return TileEntityFurnace.isItemFuel(stack);
-        } else if (slot == 10) {
-            // Output slot
-            return activeRecipe != null && ItemStack.areItemStacksEqual(stack, activeRecipe.getCraftingResult());
-        } else {
-            // Recipe slots.
-            return true;
-        }
-    };
+    // What's currently being smelted, its ingredients have already been taken.
+    private ItemStack smelting = ItemStack.EMPTY;
 
-    public AdvancedItemStackHandler itemStackHandler = new AdvancedItemStackHandler(11).withInsertCheck(insertCheck);
-    public IItemHandler topInputHandler = itemStackHandler.subHandler(0, 9),
-            sideHandler = itemStackHandler.subHandler(9, 1),
-            bottomHandler = itemStackHandler.subHandler(10, 1);
+    private final AdvancedItemStackHandler itemStackHandler = new AdvancedItemStackHandler(11)
+            .withInsertCheck(this::canPutInSlot)
+            .withChangeListener(slot -> setChanged());
 
-    @Override
-    public boolean hasCapability(Capability<?> capability, @Nullable EnumFacing facing) {
-        if (capability == CapabilityItemHandler.ITEM_HANDLER_CAPABILITY && facing != null) {
-            return true;
-        }
-        return super.hasCapability(capability, facing);
+    private final ResourceHandler<ItemResource> topInputHandler = itemStackHandler.subHandler(0, INPUT_SLOTS),
+            sideHandler = itemStackHandler.subHandler(FUEL_SLOT, 1),
+            bottomHandler = itemStackHandler.subHandler(OUTPUT_SLOT, 1);
+
+    public TileAlloyFurnace(BlockPos pos, BlockState state) {
+        super(TeckleObjects.tileAlloyFurnace.get(), pos, state);
     }
 
-    @Nullable
-    @Override
-    public <T> T getCapability(Capability<T> capability, @Nullable EnumFacing facing) {
-        if (capability == CapabilityItemHandler.ITEM_HANDLER_CAPABILITY && facing != null) {
-            switch (facing) {
-                case UP:
-                    return (T) topInputHandler;
-                case DOWN:
-                    return (T) bottomHandler;
-                default:
-                    return (T) sideHandler;
-            }
-        }
-        return super.getCapability(capability, facing);
+    private boolean canPutInSlot(int slot, ItemStack stack) {
+        if (slot == FUEL_SLOT)
+            return stack.has(DataComponents.COOKING_FUEL);
+
+        // Only the furnace itself puts things in the output slot.
+        return slot != OUTPUT_SLOT;
+    }
+
+    public AdvancedItemStackHandler getItemHandler() {
+        return itemStackHandler;
+    }
+
+    public ResourceHandler<ItemResource> getItemHandler(Direction side) {
+        return switch (side) {
+            case UP -> topInputHandler;
+            case DOWN -> bottomHandler;
+            default -> sideHandler;
+        };
     }
 
     @Override
-    public void readFromNBT(NBTTagCompound compound) {
-        super.readFromNBT(compound);
-        itemStackHandler.deserializeNBT(compound.getCompoundTag("filterData"));
-        fuelBurnTime = compound.getInteger("fuelBurnTime");
-        currentFuelWorth = compound.getInteger("currentFuelWorth");
-        cookTime = compound.getInteger("cookTime");
-
-        Optional<AlloyRecipe> recipe = AlloyRecipes.getInstance().getRecipes().stream().filter(alloyRecipe -> !alloyRecipe.matches(topInputHandler).isEmpty())
-                .findFirst();
-        this.activeRecipe = recipe.orElse(null);
-    }
-
-    @Override
-    public NBTTagCompound writeToNBT(NBTTagCompound compound) {
-        compound.setTag("filterData", itemStackHandler.serializeNBT());
-        compound.setInteger("fuelBurnTime", fuelBurnTime);
-        compound.setInteger("currentFuelWorth", currentFuelWorth);
-        compound.setInteger("cookTime", cookTime);
-
-        return super.writeToNBT(compound);
-    }
-
-    @Override
-    public void update() {
-        if (world.isRemote)
+    public void tick() {
+        if (!(level instanceof ServerLevel serverLevel))
             return;
 
-        checkFuel();
-        checkCookStatus();
+        checkFuel(serverLevel);
+        checkCookStatus(serverLevel);
     }
 
-    @Override
-    public boolean shouldRefresh(World world, BlockPos pos, IBlockState oldState, IBlockState newSate) {
-        return oldState.getBlock() != newSate.getBlock() && super.shouldRefresh(world, pos, oldState, newSate);
-
+    private AlloyInput getInput() {
+        List<ItemStack> inputs = IntStream.range(0, INPUT_SLOTS)
+                .mapToObj(itemStackHandler::getStackInSlot)
+                .collect(Collectors.toList());
+        return new AlloyInput(inputs);
     }
 
-    private void checkFuel() {
+    private void checkFuel(ServerLevel level) {
         if (fuelBurnTime <= 0) {
-            if (!sideHandler.getStackInSlot(0).isEmpty()) {
-                Optional<AlloyRecipe> recipe = AlloyRecipes.getInstance().getRecipes().stream().filter(alloyRecipe -> !alloyRecipe.matches(topInputHandler).isEmpty())
-                        .findFirst();
-
-                int fuelValue = TileEntityFurnace.getItemBurnTime(sideHandler.getStackInSlot(0));
-                if (fuelValue > 0 && recipe.isPresent()) {
+            boolean lit = false;
+            ItemStack fuel = itemStackHandler.getStackInSlot(FUEL_SLOT);
+            if (!fuel.isEmpty() && (!smelting.isEmpty() || AlloyRecipes.find(level, getInput()).isPresent())) {
+                int fuelValue = getBurnDuration(level, fuel);
+                if (fuelValue > 0) {
                     fuelBurnTime = fuelValue;
                     currentFuelWorth = fuelValue;
-                    sideHandler.extractItem(0, 1, false);
-                    world.setBlockState(pos, world.getBlockState(pos).withProperty(BlockAlloyFurnace.LIT, true));
-                } else {
-                    world.setBlockState(pos, world.getBlockState(pos).withProperty(BlockAlloyFurnace.LIT, false));
+                    consumeFuel(fuel);
+                    lit = true;
                 }
-            } else {
-                cookTime = 0;
-                world.setBlockState(pos, world.getBlockState(pos).withProperty(BlockAlloyFurnace.LIT, false));
             }
+            setLit(lit);
         }
 
-        if (fuelBurnTime != 0) {
-            fuelBurnTime--;
-        }
-    }
-
-    private void checkCookStatus() {
         if (fuelBurnTime > 0) {
-            if (cookTime > 0) {
-                cookTime--;
-                if (cookTime == 0 && activeRecipe != null) {
-                    ItemStack stack = itemStackHandler.insertItem(10, activeRecipe.getCraftingResult(), false);
-                    System.out.println(stack);
-                }
-            } else {
-                Optional<AlloyRecipe> recipe = AlloyRecipes.getInstance().getRecipes().stream().filter(alloyRecipe -> !alloyRecipe.matches(topInputHandler).isEmpty())
-                        .findFirst();
-
-                if (recipe.isPresent() && (bottomHandler.getStackInSlot(0).isEmpty() || ItemHandlerHelper.canItemStacksStack(recipe.get().getCraftingResult(), bottomHandler.getStackInSlot(0)))) {
-                    List<ItemStack> matching = recipe.get().matches(topInputHandler);
-                    for (ItemStack aMatching : matching) {
-                        ItemStack stack = aMatching.copy();
-                        for (int j = 0; j < topInputHandler.getSlots(); j++) {
-                            ItemStack stackInSlot = topInputHandler.getStackInSlot(j);
-                            if (stackInSlot.isEmpty())
-                                continue;
-
-                            if (stack.isItemEqual(stackInSlot)) {
-                                ItemStack extractResult = topInputHandler.extractItem(j, stack.getCount(), false);
-
-                                stack = ItemHandlerHelper.copyStackWithSize(stack, stack.getCount() - extractResult.getCount());
-                            }
-                        }
-                    }
-                    cookTime = recipe.get().getCookTime();
-                    this.activeRecipe = recipe.get();
-                } else {
-                    this.activeRecipe = null;
-                }
-            }
+            fuelBurnTime--;
+            setChanged();
         }
     }
 
-    public boolean isUsableByPlayer(EntityPlayer player) {
-        return this.world.getTileEntity(this.pos) == this && player.getDistanceSq((double) this.pos.getX() + 0.5D, (double) this.pos.getY() + 0.5D, (double) this.pos.getZ() + 0.5D) <= 64.0D;
+    private int getBurnDuration(ServerLevel level, ItemStack fuel) {
+        LootContext context = new LootContext.Builder(new LootParams.Builder(level)
+                .withParameter(LootContextParams.BLOCK_STATE, getBlockState())
+                .withParameter(LootContextParams.BLOCK_ENTITY, this)
+                .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(worldPosition))
+                .withParameter(LootContextParams.CONTAINER, new SimpleContainer(fuel.copy()))
+                .create(LootContextParamSets.CONTAINER_PROCESS))
+                .create(Optional.empty());
+        return ResolvableInt.getFromItem(fuel, DataComponents.COOKING_FUEL, CookingFuel::burnTime, context, 0);
+    }
+
+    private void consumeFuel(ItemStack fuel) {
+        ItemStackTemplate remainder = fuel.getCraftingRemainder();
+        ItemStack left = fuel.copyWithCount(fuel.getCount() - 1);
+        if (remainder != null) {
+            if (left.isEmpty()) {
+                left = remainder.create();
+            } else {
+                Block.popResource(level, worldPosition, remainder.create());
+            }
+        }
+        itemStackHandler.setStackInSlot(FUEL_SLOT, left);
+    }
+
+    private void checkCookStatus(ServerLevel level) {
+        if (fuelBurnTime <= 0)
+            return;
+
+        if (!smelting.isEmpty()) {
+            if (cookTime > 0)
+                cookTime--;
+
+            // Waits here if the output slot has no room.
+            if (cookTime <= 0 && canFitOutput(smelting)) {
+                ItemStack output = itemStackHandler.getStackInSlot(OUTPUT_SLOT);
+                itemStackHandler.setStackInSlot(OUTPUT_SLOT, smelting.copyWithCount(output.getCount() + smelting.getCount()));
+                smelting = ItemStack.EMPTY;
+            }
+            setChanged();
+            return;
+        }
+
+        AlloyRecipes.find(level, getInput())
+                .filter(match -> canFitOutput(match.result()))
+                .ifPresent(match -> {
+                    for (int slot = 0; slot < INPUT_SLOTS; slot++) {
+                        if (match.consumed()[slot] > 0)
+                            itemStackHandler.extractItem(slot, match.consumed()[slot], false);
+                    }
+                    smelting = match.result().copy();
+                    cookTime = COOK_TIME;
+                    setChanged();
+                });
+    }
+
+    private boolean canFitOutput(ItemStack result) {
+        ItemStack output = itemStackHandler.getStackInSlot(OUTPUT_SLOT);
+        return output.isEmpty() || (ItemStack.isSameItemSameComponents(output, result)
+                && output.getCount() + result.getCount() <= output.getMaxStackSize());
+    }
+
+    private void setLit(boolean lit) {
+        BlockState state = getBlockState();
+        if (state.getValue(BlockAlloyFurnace.LIT) != lit) {
+            level.setBlockAndUpdate(worldPosition, state.setValue(BlockAlloyFurnace.LIT, lit));
+        }
+    }
+
+    public boolean isUsableByPlayer(Player player) {
+        return level.getBlockEntity(worldPosition) == this
+                && player.distanceToSqr(worldPosition.getX() + 0.5D, worldPosition.getY() + 0.5D, worldPosition.getZ() + 0.5D) <= 64.0D;
     }
 
     @Override
-    public Object getServerElement(EntityPlayer player) {
-        return new ContainerAlloyFurnace(this, player);
+    public Component getDisplayName() {
+        return getBlockState().getBlock().getName();
     }
 
     @Override
-    @SideOnly(Side.CLIENT)
-    public Object getClientElement(EntityPlayer player) {
-        return new GuiAlloyFurnace(this, player);
+    public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player player) {
+        return new ContainerAlloyFurnace(containerId, inventory, this);
+    }
+
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        itemStackHandler.stream().filter(stack -> !stack.isEmpty()).forEach(stack -> Block.popResource(level, pos, stack.copy()));
+    }
+
+    @Override
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        itemStackHandler.deserialize(input.childOrEmpty("items"));
+        fuelBurnTime = input.getIntOr("fuelBurnTime", 0);
+        currentFuelWorth = input.getIntOr("currentFuelWorth", 0);
+        cookTime = input.getIntOr("cookTime", 0);
+        smelting = input.read("smelting", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY);
+    }
+
+    @Override
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        itemStackHandler.serialize(output.child("items"));
+        output.putInt("fuelBurnTime", fuelBurnTime);
+        output.putInt("currentFuelWorth", currentFuelWorth);
+        output.putInt("cookTime", cookTime);
+        output.store("smelting", ItemStack.OPTIONAL_CODEC, smelting);
     }
 }

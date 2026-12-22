@@ -1,80 +1,46 @@
 package com.tridevmc.teckle.common.worldnetwork.common.node;
 
+import com.google.common.collect.BiMap;
+import com.google.common.collect.HashBiMap;
 import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.common.TeckleLog;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.registry.RegistryNamespaced;
-import net.minecraftforge.fml.common.event.FMLInterModComms;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.Identifier;
 
-import java.util.Objects;
+import javax.annotation.Nullable;
 
-/**
- * Handles all code related to the registration of Network Nodes, IMCs are forwarded here to be handled.
- */
 public class NetworkNodeRegistry {
 
     // Kept private, use delegate methods.
-    private static RegistryNamespaced<ResourceLocation, Class<? extends WorldNetworkNode>> REGISTRY;
+    private static final BiMap<Identifier, Class<? extends WorldNetworkNode>> REGISTRY = HashBiMap.create();
 
-    public static void handleIMCEvent(FMLInterModComms.IMCEvent e) {
-        for (FMLInterModComms.IMCMessage msg : e.getMessages()) {
-            if (msg.isNBTMessage() && Objects.equals(msg.getNBTValue().getString("type"), "RegisterNode"))
-                parseIMCMessage(msg);
-        }
-    }
-
-    private static void parseIMCMessage(FMLInterModComms.IMCMessage msg) {
-        NBTTagCompound receivedData = msg.getNBTValue();
-        ResourceLocation nodeKey = new ResourceLocation(msg.getSender(), receivedData.getString("id"));
-        if (REGISTRY.containsKey(nodeKey)) {
+    public static void registerNetworkNode(Identifier id, Class<? extends WorldNetworkNode> clazz) {
+        TeckleLog.info("Registering a network node with the following key {}", id);
+        if (REGISTRY.containsKey(id)) {
             TeckleLog.warn("A mod attempted to register a network node with the same id twice, it will be skipped.");
             return;
         }
-        Class<?> nodeClazz;
+        REGISTRY.put(id, clazz);
+    }
+
+    @Nullable
+    public static WorldNetworkNode createNetworkNode(Identifier id, IWorldNetwork network, BlockPos pos, @Nullable Direction face) {
+        Class<? extends WorldNetworkNode> clazz = REGISTRY.get(id);
+        if (clazz == null) {
+            TeckleLog.error("Unknown network node {}, it will be skipped.", id);
+            return null;
+        }
+
         try {
-            nodeClazz = Class.forName(receivedData.getString("class"));
-        } catch (ClassNotFoundException e) {
-            TeckleLog.error("Attempted to register custom network node from a mod with the id {}", msg.getSender());
-            TeckleLog.error("Failed to get class for network node with name {}", receivedData.getString("class"));
-            e.printStackTrace();
-            return;
+            return clazz.getConstructor(IWorldNetwork.class, BlockPos.class, Direction.class).newInstance(network, pos, face);
+        } catch (ReflectiveOperationException e) {
+            TeckleLog.error("Failed to instantiate " + clazz.getName() + ", the network node will be skipped.", e);
+            return null;
         }
-        try {
-            nodeClazz.getConstructor(IWorldNetwork.class, BlockPos.class, EnumFacing.class);
-        } catch (NoSuchMethodException e) {
-            TeckleLog.error("Tried to register a world network node via IMC but received a class that does not have a constructor matching (IWorldNetwork, BlockPos, EnumFacing), it will be skipped. Mod: {}, Class: {}", msg.getSender(), nodeClazz.getName());
-            return;
-        }
-        if (!WorldNetworkNode.class.isAssignableFrom(nodeClazz)) {
-            TeckleLog.error("Tried to register a world network node via IMC but received a class that does not extend WorldNetworkNode, it will be skipped. Mod: {}, Class: {}", msg.getSender(), nodeClazz.getName());
-            return;
-        }
-
-
-        registerNetworkNode(nodeKey, (Class<? extends WorldNetworkNode>) nodeClazz);
     }
 
-    public static void registerNetworkNode(ResourceLocation id, Class<? extends WorldNetworkNode> clazz) {
-        TeckleLog.info("Registering a network node with the following key {}", id);
-        REGISTRY.putObject(id, clazz);
-    }
-
-    public static void registerNetworkNode(String modID, String nodeID, Class<? extends WorldNetworkNode> clazz) {
-        registerNetworkNode(new ResourceLocation(modID, nodeID), clazz);
-    }
-
-    public static Class<? extends WorldNetworkNode> getNetworkNode(ResourceLocation id) {
-        return REGISTRY.getObject(id);
-    }
-
-    public static ResourceLocation getNetworkNodeName(Class<? extends WorldNetworkNode> entry) {
-        return REGISTRY.getNameForObject(entry);
-    }
-
-    public static void setup() {
-        REGISTRY = new RegistryNamespaced<>();
+    public static Identifier getNetworkNodeName(Class<? extends WorldNetworkNode> entry) {
+        return REGISTRY.inverse().get(entry);
     }
 }

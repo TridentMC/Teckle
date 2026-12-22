@@ -16,84 +16,99 @@
 
 package com.tridevmc.teckle.common.tile;
 
-import com.tridevmc.teckle.client.gui.GuiFabricator;
+import com.tridevmc.teckle.common.tile.base.ITickingTile;
 import com.tridevmc.teckle.common.TeckleMod;
+import com.tridevmc.teckle.common.TeckleObjects;
 import com.tridevmc.teckle.common.container.ContainerFabricator;
-import com.tridevmc.teckle.common.tile.base.IElementProvider;
+import com.tridevmc.teckle.common.helper.ItemHandlers;
 import com.tridevmc.teckle.common.tile.inv.AdvancedItemStackHandler;
-import com.tridevmc.teckle.common.tile.inv.ItemStream;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.inventory.Container;
-import net.minecraft.inventory.InventoryCrafting;
-import net.minecraft.inventory.ItemStackHelper;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.crafting.CraftingManager;
-import net.minecraft.item.crafting.IRecipe;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.network.NetworkManager;
-import net.minecraft.network.play.server.SPacketUpdateTileEntity;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ITickable;
-import net.minecraft.util.NonNullList;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import net.minecraftforge.items.CapabilityItemHandler;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.ItemHandlerHelper;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.ContainerHelper;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-import java.util.Objects;
+import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
-public class TileFabricator extends TileEntity implements ITickable, IElementProvider {
+public class TileFabricator extends BlockEntity implements MenuProvider, ITickingTile {
 
-    public AdvancedItemStackHandler stackHandler = new AdvancedItemStackHandler(9);
-    public IRecipe templateRecipe;
-    public InventoryCrafting craftingGrid = new InventoryCrafting((Container) getServerElement(null), 3, 3);
-    public int cooldown = 5;
-    private NonNullList<ItemStack> templates = NonNullList.withSize(9, ItemStack.EMPTY);
+    private final AdvancedItemStackHandler stackHandler = new AdvancedItemStackHandler(9)
+            .withChangeListener(slot -> setChanged());
+    private final AdvancedItemStackHandler craftingGrid = new AdvancedItemStackHandler(9)
+            .withChangeListener(slot -> setChanged());
 
-    @Nullable
-    @Override
-    public SPacketUpdateTileEntity getUpdatePacket() {
-        return new SPacketUpdateTileEntity(this.pos, 0, getUpdateTag());
+    private final SimpleContainer templates = new SimpleContainer(9) {
+        @Override
+        public void setChanged() {
+            super.setChanged();
+            TileFabricator.this.setChanged();
+        }
+    };
+
+    private int cooldown = 5;
+
+    public TileFabricator(BlockPos pos, BlockState state) {
+        super(TeckleObjects.tileFabricator.get(), pos, state);
+    }
+
+    public AdvancedItemStackHandler getStackHandler() {
+        return stackHandler;
+    }
+
+    public AdvancedItemStackHandler getCraftingGrid() {
+        return craftingGrid;
+    }
+
+    public SimpleContainer getTemplates() {
+        return templates;
+    }
+
+    public void setTemplateSlot(int index, ItemStack stack) {
+        templates.setItem(index, stack);
+    }
+
+    /**
+     * @return what the template makes, empty if it isn't a recipe.
+     */
+    public ItemStack getTemplateResult(ServerLevel level) {
+        CraftingInput templateInput = CraftingInput.of(3, 3, templates.getItems());
+        return findTemplateRecipe(level, templateInput)
+                .map(holder -> holder.value().assemble(templateInput))
+                .orElse(ItemStack.EMPTY);
+    }
+
+    private Optional<RecipeHolder<CraftingRecipe>> findTemplateRecipe(ServerLevel level, CraftingInput templateInput) {
+        if (templateInput.isEmpty())
+            return Optional.empty();
+
+        return level.recipeAccess().getRecipeFor(RecipeType.CRAFTING, templateInput, level);
     }
 
     @Override
-    public NBTTagCompound getUpdateTag() {
-        return this.writeToNBT(new NBTTagCompound());
-    }
-
-    @Override
-    public void onDataPacket(NetworkManager net, SPacketUpdateTileEntity pkt) {
-        this.readFromNBT(pkt.getNbtCompound());
-    }
-
-    @Nonnull
-    public ItemStack getTemplateSlot(int index) {
-        return templates.get(index);
-    }
-
-    @Nonnull
-    public ItemStack setTemplateSlot(int index, @Nonnull ItemStack stack) {
-        ItemStack result = templates.set(index, stack);
-        generateTemplateRecipe();
-        return result;
-    }
-
-    @Override
-    public void update() {
-        if (world.isRemote)
-            return;
+    public void tick() {
         if (cooldown <= 0) {
             pullFromNeighbours();
-            craft();
+            craft((ServerLevel) level);
             cooldown = TeckleMod.CONFIG.fabricatorCooldown;
         }
 
@@ -101,80 +116,53 @@ public class TileFabricator extends TileEntity implements ITickable, IElementPro
     }
 
     /**
-     * Get the recipe matching our template if we have the required items, null otherwise.
-     *
-     * @return
-     */
-    public IRecipe getRecipe() {
-        InventoryCrafting templateGrid = new InventoryCrafting((Container) getServerElement(null), 3, 3);
-        for (int i = 0; i < templates.size(); i++) {
-            templateGrid.setInventorySlotContents(i, templates.get(i).copy());
-        }
-
-        if (templateRecipe == null) {
-            generateTemplateRecipe();
-        }
-
-        if (templateRecipe == null || templateRecipe.matches(templateGrid, world) && templateRecipe.matches(craftingGrid, world))
-            return templateRecipe;
-
-        return null;
-    }
-
-    private void generateTemplateRecipe() {
-        InventoryCrafting templateGrid = new InventoryCrafting((Container) getServerElement(null), 3, 3);
-        for (int i = 0; i < templates.size(); i++) {
-            templateGrid.setInventorySlotContents(i, templates.get(i).copy());
-        }
-
-        templateRecipe = null;
-        for (ResourceLocation recipeName : CraftingManager.REGISTRY.getKeys()) {
-            IRecipe recipe = CraftingManager.REGISTRY.getObject(recipeName);
-            if (recipe.matches(templateGrid, world)) {
-                templateRecipe = recipe;
-                break;
-            }
-        }
-    }
-
-    /**
      * Attempts to craft items from the template.
      */
-    public void craft() {
-        IRecipe recipe = getRecipe();
-        if (recipe != null) {
-            ItemStack result = recipe.getCraftingResult(craftingGrid).copy();
+    public void craft(ServerLevel level) {
+        Optional<RecipeHolder<CraftingRecipe>> recipe = findTemplateRecipe(level, CraftingInput.of(3, 3, templates.getItems()));
+        if (recipe.isEmpty())
+            return;
 
-            int insertInto = -1;
-            for (int i = 0; i < stackHandler.getStacks().size(); i++) {
-                if (stackHandler.insertItem(i, result.copy(), true).isEmpty()) {
-                    insertInto = i;
-                    break;
-                }
+        List<ItemStack> gridStacks = IntStream.range(0, 9).mapToObj(craftingGrid::getStackInSlot).collect(Collectors.toList());
+        CraftingInput.Positioned positioned = CraftingInput.ofPositioned(3, 3, gridStacks);
+        CraftingInput input = positioned.input();
+        if (!recipe.get().value().matches(input, level))
+            return;
+
+        ItemStack result = recipe.get().value().assemble(input);
+        if (result.isEmpty())
+            return;
+
+        for (int i = 0; i < stackHandler.getSlots(); i++) {
+            if (stackHandler.insertItem(i, result, true).isEmpty()) {
+                List<ItemStack> remainingItems = recipe.get().value().getRemainingItems(input);
+                consumeIngredients(positioned, remainingItems);
+                stackHandler.insertItem(i, result, false);
+                return;
             }
-            if (insertInto != -1) {
-                NonNullList<ItemStack> remainingItems = recipe.getRemainingItems(craftingGrid);
-                for (int i = 0; i < remainingItems.size(); ++i) {
-                    ItemStack gridStack = this.craftingGrid.getStackInSlot(i);
-                    ItemStack remainingStack = remainingItems.get(i);
+        }
+    }
 
-                    if (!gridStack.isEmpty()) {
-                        this.craftingGrid.decrStackSize(i, 1);
-                        gridStack = this.craftingGrid.getStackInSlot(i);
-                    }
+    private void consumeIngredients(CraftingInput.Positioned positioned, List<ItemStack> remainingItems) {
+        for (int slot = 0; slot < 9; slot++) {
+            if (!craftingGrid.getStackInSlot(slot).isEmpty())
+                craftingGrid.setStackInSlot(slot, craftingGrid.getStackInSlot(slot).copyWithCount(craftingGrid.getStackInSlot(slot).getCount() - 1));
+        }
 
-                    if (!remainingStack.isEmpty()) {
-                        if (gridStack.isEmpty()) {
-                            this.craftingGrid.setInventorySlotContents(i, remainingStack);
-                        } else if (ItemStack.areItemsEqual(gridStack, remainingStack) && ItemStack.areItemStackTagsEqual(gridStack, remainingStack)) {
-                            remainingStack.grow(gridStack.getCount());
-                            this.craftingGrid.setInventorySlotContents(i, remainingStack);
-                        }
-                    }
-                }
+        int width = positioned.input().width();
+        for (int i = 0; i < remainingItems.size(); i++) {
+            ItemStack remaining = remainingItems.get(i).copy();
+            if (remaining.isEmpty())
+                continue;
 
-                stackHandler.insertItem(insertInto, result, false);
-            }
+            // Leftovers go back in the grid if the template wants them, otherwise they're output.
+            int slot = positioned.left() + i % width + (positioned.top() + i / width) * 3;
+            if (ItemStack.isSameItemSameComponents(remaining, templates.getItem(slot)))
+                remaining = craftingGrid.insertItem(slot, remaining, false);
+            if (!remaining.isEmpty())
+                remaining = ItemHandlers.insert(stackHandler, remaining, false);
+            if (!remaining.isEmpty())
+                Block.popResource(level, worldPosition, remaining);
         }
     }
 
@@ -182,105 +170,70 @@ public class TileFabricator extends TileEntity implements ITickable, IElementPro
      * Pulls items matching the template grid from neighbours.
      */
     public void pullFromNeighbours() {
-        for (EnumFacing facing : EnumFacing.values()) {
-            BlockPos neighbourPos = pos.add(facing.getDirectionVec());
-            TileEntity neighbourTile = world.getTileEntity(neighbourPos);
-            if (neighbourTile != null && neighbourTile.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, facing.getOpposite())) {
-                IItemHandler itemHandler = neighbourTile.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, facing.getOpposite());
+        for (Direction facing : Direction.values()) {
+            ResourceHandler<ItemResource> source = ItemHandlers.get(level, worldPosition.relative(facing), facing.getOpposite());
+            if (source == null)
+                continue;
 
-                for (int i = 0; i < craftingGrid.getSizeInventory(); i++) {
-                    ItemStack templateStack = templates.get(i);
-                    ItemStack craftingStack = craftingGrid.getStackInSlot(i);
-                    for (int o = 0; o < itemHandler.getSlots(); o++) {
-                        ItemStack stackInSlot = itemHandler.getStackInSlot(o);
-                        if (!stackInSlot.isEmpty() && ItemHandlerHelper.canItemStacksStack(stackInSlot, templateStack)) {
-                            ItemStack extractAttempt = itemHandler.extractItem(o, MathHelper.clamp(craftingStack.getMaxStackSize() - craftingStack.getCount(), 0, 1), false);
-                            if (!extractAttempt.isEmpty()) {
-                                ItemStack craftingStackCopy = null;
-                                if (craftingStack.isEmpty()) {
-                                    craftingStackCopy = templateStack.copy();
-                                    craftingStackCopy.setCount(extractAttempt.getCount());
-                                } else {
-                                    craftingStackCopy = craftingStack.copy();
-                                    craftingStackCopy.grow(extractAttempt.getCount());
-                                }
-                                craftingGrid.setInventorySlotContents(i, craftingStackCopy);
-                                break;
-                            }
-                        }
+            for (int i = 0; i < craftingGrid.getSlots(); i++) {
+                ItemStack templateStack = templates.getItem(i);
+                ItemStack craftingStack = craftingGrid.getStackInSlot(i);
+                if (templateStack.isEmpty() || (!craftingStack.isEmpty() && craftingStack.getCount() >= craftingStack.getMaxStackSize()))
+                    continue;
 
-                        craftingStack = craftingGrid.getStackInSlot(i);
-                        if (craftingStack.getMaxStackSize() == craftingStack.getCount())
-                            break;
+                for (int slot = 0; slot < source.size(); slot++) {
+                    ItemStack stackInSlot = ItemHandlers.getStack(source, slot);
+                    if (!ItemStack.isSameItemSameComponents(stackInSlot, templateStack))
+                        continue;
+
+                    ItemStack extracted = ItemHandlers.extract(source, slot, 1, false);
+                    if (!extracted.isEmpty()) {
+                        ItemStack remaining = craftingGrid.insertItem(i, extracted, false);
+                        if (!remaining.isEmpty())
+                            Block.popResource(level, worldPosition, remaining);
+                        break;
                     }
                 }
             }
         }
     }
 
-    @Override
-    public boolean hasCapability(Capability<?> capability, @Nullable EnumFacing facing) {
-        if (capability == null) return false;
-        if (Objects.equals(capability, CapabilityItemHandler.ITEM_HANDLER_CAPABILITY))
-            return true;
-
-        return super.hasCapability(capability, facing);
+    public boolean isUsableByPlayer(Player player) {
+        return level.getBlockEntity(worldPosition) == this
+                && player.distanceToSqr(worldPosition.getX() + 0.5D, worldPosition.getY() + 0.5D, worldPosition.getZ() + 0.5D) <= 64.0D;
     }
 
-    @Nullable
     @Override
-    public <T> T getCapability(Capability<T> capability, @Nullable EnumFacing facing) {
-        if (capability == null) return null;
+    public Component getDisplayName() {
+        return getBlockState().getBlock().getName();
+    }
 
-        if (Objects.equals(capability, CapabilityItemHandler.ITEM_HANDLER_CAPABILITY)) {
-            return (T) stackHandler;
+    @Override
+    public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player player) {
+        return new ContainerFabricator(containerId, inventory, this);
+    }
+
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        for (AdvancedItemStackHandler handler : List.of(craftingGrid, stackHandler)) {
+            handler.stream().filter(stack -> !stack.isEmpty()).forEach(stack -> Block.popResource(level, pos, stack.copy()));
         }
-
-        return super.getCapability(capability, facing);
     }
 
     @Override
-    public Object getServerElement(EntityPlayer player) {
-        return new ContainerFabricator(this, player);
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        craftingGrid.deserialize(input.childOrEmpty("craftingSupplies"));
+        stackHandler.deserialize(input.childOrEmpty("stacks"));
+        templates.getItems().clear();
+        ContainerHelper.loadAllItems(input.childOrEmpty("templates"), templates.getItems());
     }
 
     @Override
-    @SideOnly(Side.CLIENT)
-    public Object getClientElement(EntityPlayer player) {
-        return new GuiFabricator(this, player);
-    }
-
-    @Override
-    public void readFromNBT(NBTTagCompound compound) {
-        super.readFromNBT(compound);
-
-        NonNullList<ItemStack> craftingSupplies = NonNullList.withSize(9, ItemStack.EMPTY);
-        ItemStackHelper.loadAllItems(compound.getCompoundTag("craftingSupplies"), craftingSupplies);
-        for (int i = 0; i < craftingSupplies.size(); i++) {
-            craftingGrid.setInventorySlotContents(i, craftingSupplies.get(i));
-        }
-
-        ItemStackHelper.loadAllItems(compound.getCompoundTag("templates"), templates);
-        stackHandler.deserializeNBT(compound.getCompoundTag("stacks"));
-    }
-
-    @Override
-    public NBTTagCompound writeToNBT(NBTTagCompound compound) {
-        compound = super.writeToNBT(compound);
-
-        NBTTagCompound craftingSupplies = new NBTTagCompound();
-        NBTTagCompound templateData = new NBTTagCompound();
-        ItemStackHelper.saveAllItems(craftingSupplies, ItemStream.convertCollectedListToNonNull(ItemStream.createItemStream(craftingGrid).collect(Collectors.toList())));
-        ItemStackHelper.saveAllItems(templateData, templates);
-
-        compound.setTag("craftingSupplies", craftingSupplies);
-        compound.setTag("templates", templateData);
-        compound.setTag("stacks", stackHandler.serializeNBT());
-
-        return compound;
-    }
-
-    public boolean isUsableByPlayer(EntityPlayer player) {
-        return this.world.getTileEntity(this.pos) == this && player.getDistanceSq((double) this.pos.getX() + 0.5D, (double) this.pos.getY() + 0.5D, (double) this.pos.getZ() + 0.5D) <= 64.0D;
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        craftingGrid.serialize(output.child("craftingSupplies"));
+        stackHandler.serialize(output.child("stacks"));
+        ContainerHelper.saveAllItems(output.child("templates"), templates.getItems());
     }
 }

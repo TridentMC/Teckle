@@ -16,192 +16,140 @@
 
 package com.tridevmc.teckle.common.tile.sortingmachine;
 
-import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.api.capabilities.CapabilityWorldNetworkTile;
 import com.tridevmc.teckle.api.capabilities.IWorldNetworkAssistant;
 import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
-import com.tridevmc.teckle.client.gui.GuiSortingMachine;
-import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.TeckleObjects;
-import com.tridevmc.teckle.common.block.BlockSortingMachine;
 import com.tridevmc.teckle.common.container.ContainerSortingMachine;
-import com.tridevmc.teckle.common.network.messages.clientbound.TileLitMessage;
+import com.tridevmc.teckle.common.helper.ItemHandlers;
 import com.tridevmc.teckle.common.tile.TileLitNetworkMember;
-import com.tridevmc.teckle.common.tile.base.IElementProvider;
-import com.tridevmc.teckle.common.tile.inv.AdvancedItemStackHandler;
 import com.tridevmc.teckle.common.tile.inv.SlotData;
 import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerEntry;
-import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerPool;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode.PullMode;
-import com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode.PullModeSingleStep;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode.SortMode;
-import com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode.SortModeAnyStack;
-import com.tridevmc.teckle.common.worldnetwork.common.DropActions;
-import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkDatabase;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
-import com.tridevmc.teckle.common.worldnetwork.common.node.NodeContainer;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
-import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Lists;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.EnumDyeColor;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagInt;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraft.network.NetworkManager;
-import net.minecraft.network.play.server.SPacketUpdateTileEntity;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.IStringSerializable;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.fml.common.FMLCommonHandler;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-import net.minecraftforge.items.CapabilityItemHandler;
-import net.minecraftforge.items.IItemHandler;
-import org.apache.commons.lang3.tuple.Pair;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.*;
-import java.util.stream.Collectors;
 
+public class TileSortingMachine extends TileLitNetworkMember implements MenuProvider {
 
-public class TileSortingMachine extends TileLitNetworkMember implements IElementProvider {
-
-    public EnumFacing cachedFace = EnumFacing.DOWN;
-    public AdvancedStackHandlerEntry bufferData, filterData;
-    public UUID bufferID, filterID;
-
+    private AdvancedStackHandlerEntry bufferData, filterData;
+    private UUID bufferID, filterID;
     public DefaultRoute defaultRoute = DefaultRoute.NONE;
-    public EnumDyeColor[] colours = new EnumDyeColor[8];
 
-    private int selectorPos = -1;
-    private List<IItemHandler> subHandlers;
+    public DyeColor[] colours = new DyeColor[8];
+
     private NetworkTileSortingMachineOutput outputTile;
     private NetworkTileSortingMachineInput inputTile;
 
-    @Override
-    public void validate() {
-        try {
-            if (filterID == null) {
-                if (filterData == null) {
-                    filterData = new AdvancedStackHandlerEntry(UUID.randomUUID(), world.provider.getDimension(), pos, new AdvancedItemStackHandler(48));
-                }
-                filterID = filterData.getId();
-            } else {
-                filterData = AdvancedStackHandlerPool.getPool(world.provider.getDimension()).get(filterID);
-            }
-            if (bufferID == null) {
-                if (bufferData == null) {
-                    bufferData = new AdvancedStackHandlerEntry(UUID.randomUUID(), world.provider.getDimension(), pos, new AdvancedItemStackHandler(32));
-                }
-                bufferID = bufferData.getId();
-            } else {
-                bufferData = AdvancedStackHandlerPool.getPool(world.provider.getDimension()).get(bufferID);
-            }
-            if (this.inputTile == null)
-                this.inputTile = new NetworkTileSortingMachineInput(this);
-            if (this.outputTile == null)
-                this.outputTile = new NetworkTileSortingMachineOutput(this);
+    public TileSortingMachine(BlockPos pos, BlockState state) {
+        super(TeckleObjects.tileSortingMachine.get(), pos, state);
+    }
 
-            this.inputTile.filterData = this.filterData;
-            this.inputTile.bufferData = this.bufferData;
-            this.inputTile.filterID = this.filterID;
-            this.inputTile.bufferID = this.bufferID;
+    public AdvancedStackHandlerEntry getBufferData() {
+        if (bufferData == null) {
+            bufferData = getPoolEntry(bufferID, 32);
+            bufferID = bufferData.getId();
+        }
+        return bufferData;
+    }
 
-            this.outputTile.filterData = this.filterData;
-            this.outputTile.bufferData = this.bufferData;
-            this.outputTile.filterID = this.filterID;
-            this.outputTile.bufferID = this.bufferID;
+    public AdvancedStackHandlerEntry getFilterData() {
+        if (filterData == null) {
+            filterData = getPoolEntry(filterID, 48);
+            filterID = filterData.getId();
+        }
+        return filterData;
+    }
 
-            this.inputTile.setOtherTile(outputTile);
-            this.outputTile.setOtherTile(inputTile);
+    public NetworkTileSortingMachineOutput getOutputTile() {
+        if (outputTile == null && level != null) {
+            outputTile = new NetworkTileSortingMachineOutput(level, worldPosition, getFacing());
+            link();
+        }
+        return outputTile;
+    }
 
-            this.tileEntityInvalid = false;
-        } catch (Exception e) {
-            TeckleLog.error("Failed to validate sortingmachine. {}", e);
+    public NetworkTileSortingMachineInput getInputTile() {
+        if (inputTile == null && level != null) {
+            inputTile = new NetworkTileSortingMachineInput(level, worldPosition, getFacing().getOpposite());
+            link();
+        }
+        return inputTile;
+    }
+
+    private void link() {
+        for (NetworkTileSortingMachineBase tile : new NetworkTileSortingMachineBase[]{inputTile, outputTile}) {
+            if (tile == null)
+                continue;
+            tile.bufferData = getBufferData();
+            tile.filterData = getFilterData();
+        }
+        if (inputTile != null && outputTile != null) {
+            inputTile.setOtherTile(outputTile);
+            outputTile.setOtherTile(inputTile);
         }
     }
 
     @Override
-    public void onLoad() {
-        if (world.isRemote) new TileLitMessage(this).sendToAllWatching(this);
+    protected List<WorldNetworkTile> getNetworkTiles() {
+        return List.of(getInputTile(), getOutputTile());
     }
 
+    @Override
+    protected boolean adoptNetworkTile(WorldNetworkTile tile) {
+        if (tile instanceof NetworkTileSortingMachineInput input) {
+            inputTile = input;
+        } else if (tile instanceof NetworkTileSortingMachineOutput output) {
+            outputTile = output;
+        } else {
+            return false;
+        }
+        link();
+        return true;
+    }
+
+    @Override
     @Nullable
-    @Override
-    public SPacketUpdateTileEntity getUpdatePacket() {
-        return new SPacketUpdateTileEntity(this.pos, 0, getUpdateTag());
+    public WorldNetworkTile getNetworkTile(@Nullable Direction side) {
+        if (side == null)
+            return null;
+        if (side == getFacing())
+            return getOutputTile();
+        if (side == getFacing().getOpposite())
+            return getInputTile();
+        return null;
     }
 
     @Override
-    public NBTTagCompound getUpdateTag() {
-        NBTTagCompound tag = new NBTTagCompound();
-        tag.setInteger("sortmodeID", getSortMode().getID());
-        tag.setInteger("pullmodeID", getPullMode().getID());
-        return this.writeToNBT(tag);
-    }
+    public void tick() {
+        super.tick();
 
-    @Override
-    public void onDataPacket(NetworkManager net, SPacketUpdateTileEntity pkt) {
-        this.handleUpdateTag(pkt.getNbtCompound());
-    }
-
-    @Override
-    public void handleUpdateTag(NBTTagCompound tag) {
-        this.readFromNBT(tag);
-
-        try {
-            if (tag.hasKey("sortmodeID")) {
-                getOutputTile().setSortMode(SortMode.SORT_MODES.get(tag.getInteger("sortmodeID")).newInstance());
-            }
-            if (tag.hasKey("pullmodeID")) {
-                getOutputTile().setPullMode(PullMode.PULL_MODES.get(tag.getInteger("pullmodeID")).newInstance());
-            }
-        } catch (Exception e) {
-            // just eat the exception it doesnt matter that much
-        }
-    }
-
-    @Override
-    public boolean shouldRefresh(World world, BlockPos pos, IBlockState oldState, IBlockState newSate) {
-        return oldState.getBlock() != newSate.getBlock() && super.shouldRefresh(world, pos, oldState, newSate);
-
-    }
-
-    @Override
-    public void update() {
-        super.update();
-
-        if (world.isRemote)
+        if (getOutputTile().getNode() == null)
             return;
 
         if (!getReturnedTravellers().isEmpty()) {
-            WorldNetworkTraveller traveller = getReturnedTravellers().get(0);
-            if (CapabilityWorldNetworkTile.isPositionNetworkTile(world, pos.offset(outputTile.getOutputFace()), outputTile.getOutputFace().getOpposite())) {
-                BlockPos outputPos = pos.offset(outputTile.getOutputFace());
-
-                ItemStack stackToInsert = new ItemStack(traveller.data.getCompoundTag("stack"));
-                ImmutableMap<String, NBTBase> collect = ImmutableMap.copyOf(traveller.data.getKeySet().stream().collect(Collectors.toMap(o -> o, o -> traveller.data.getTag(o))));
-                ItemStack result = (ItemStack) getNetworkAssistant(ItemStack.class).insertData((WorldNetworkEntryPoint) outputTile.getNode(),
-                        outputPos, stackToInsert.copy(), collect, false, false);
-
-                if (result.isEmpty()) {
-                    getReturnedTravellers().remove(0);
-                } else {
-                    getReturnedTravellers().get(0).data.setTag("stack", result.serializeNBT());
-                }
-
-                if (result.getCount() != stackToInsert.getCount()) {
-                    setTriggered();
-                }
-            }
+            retryReturnedTraveller();
             return;
         }
 
@@ -211,224 +159,55 @@ public class TileSortingMachine extends TileLitNetworkMember implements IElement
         getSortMode().onTick(this);
     }
 
-    public TileEntity getSource() {
-        if (world != null) {
-            EnumFacing facing = outputTile.getOutputFace();
-            BlockPos sourcePos = pos.offset(facing.getOpposite());
+    private void retryReturnedTraveller() {
+        WorldNetworkTraveller traveller = getReturnedTravellers().get(0);
+        BlockPos outputPos = worldPosition.relative(getFacing());
+        if (!CapabilityWorldNetworkTile.isPositionNetworkTile(level, outputPos, getFacing().getOpposite()))
+            return;
 
-            TileEntity sourceTile = world.getTileEntity(sourcePos);
-            if (sourceTile != null && sourceTile.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, facing)) {
-                return sourceTile;
-            }
-        }
+        ItemStack stackToInsert = WorldNetworkTraveller.getStack(traveller.data, level.registryAccess());
+        ItemStack result = getNetworkAssistant(ItemStack.class).insertData((WorldNetworkEntryPoint) getOutputTile().getNode(),
+                outputPos, stackToInsert.copy(), WorldNetworkTraveller.getExtraData(traveller.data), false, false);
 
-        return null;
-    }
-
-    public TileEntity getOutput() {
-        if (world != null) {
-            EnumFacing facing = outputTile.getOutputFace();
-            BlockPos sourcePos = pos.offset(facing);
-
-            TileEntity sourceTile = world.getTileEntity(sourcePos);
-            if (sourceTile != null && sourceTile.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, facing.getOpposite())) {
-                return sourceTile;
-            }
-        }
-
-        return null;
-    }
-
-    @Override
-    public void readFromNBT(NBTTagCompound tag) {
-        super.readFromNBT(tag);
-
-        this.defaultRoute = DefaultRoute.byMetadata(tag.getInteger("defaultRoute"));
-        this.cachedFace = EnumFacing.values()[tag.getInteger("cachedFace")];
-        NBTTagList coloursTag = tag.getTagList("colours", 3);
-        for (int i = 0; i < 8; i++) {
-            if (coloursTag.getIntAt(i) > -1) {
-                this.colours[i] = EnumDyeColor.byMetadata(coloursTag.getIntAt(i));
-            } else {
-                this.colours[i] = null;
-            }
-        }
-
-        if (FMLCommonHandler.instance().getEffectiveSide().isServer()) {
-            if (tag.hasKey("filterRows")) {
-                validate();
-                filterData.getHandler().deserializeNBT(tag.getCompoundTag("filterRows"));
-                bufferData.getHandler().deserializeNBT(tag.getCompoundTag("buffer"));
-
-                int returnedTravellersSize = tag.getInteger("returnedTravellers");
-                getOutputTile().returnedTravellers = Lists.newArrayListWithExpectedSize(returnedTravellersSize);
-                for (int i = 0; i < returnedTravellersSize; i++) {
-                    WorldNetworkTraveller deserializedTraveller = new WorldNetworkTraveller(new NBTTagCompound());
-                    deserializedTraveller.deserializeNBT(tag.getCompoundTag("returnedTravellers" + i));
-                    tag.removeTag("returnedTravellers" + i);
-                    getOutputTile().returnedTravellers.set(i, deserializedTraveller);
-                }
-
-                try {
-                    getOutputTile().setSortMode(SortMode.SORT_MODES.get(tag.getInteger("sortmodeID")).newInstance());
-                    getOutputTile().setPullMode(PullMode.PULL_MODES.get(tag.getInteger("pullmodeID")).newInstance());
-
-                    getOutputTile().getSortMode().deserializeNBT(tag.getCompoundTag("sortmode"));
-                    getOutputTile().getPullMode().deserializeNBT(tag.getCompoundTag("pullmode"));
-                } catch (Exception e) {
-                    TeckleLog.warn("Failed to deserialize pull mode and sort mode, they will be reset to default. Caught: {}", e);
-                    getOutputTile().setSortMode(new SortModeAnyStack());
-                    getOutputTile().setPullMode(new PullModeSingleStep());
-                }
-
-                tag.removeTag("sortmodeID");
-                tag.removeTag("pullmodeID");
-                tag.removeTag("sortmode");
-                tag.removeTag("pullmode");
-                tag.removeTag("returnedTravellers");
-                tag.removeTag("filterRows");
-                tag.removeTag("buffer");
-            } else {
-                int dimID = tag.getInteger("databaseID");
-                if (tag.hasUniqueId("buffer")) {
-                    this.bufferID = tag.getUniqueId("buffer");
-                    this.bufferData = AdvancedStackHandlerPool.getPool(dimID).get(bufferID);
-                }
-                if (tag.hasUniqueId("filter")) {
-                    this.filterID = tag.getUniqueId("filter");
-                    this.filterData = AdvancedStackHandlerPool.getPool(dimID).get(filterID);
-                }
-            }
-
-            if (loadNetworkTile(tag, "inputTileID", getFacing().getOpposite(), NetworkTileSortingMachineInput.class)) {
-                loadNetworkTile(tag, "outputTileID", getFacing(), NetworkTileSortingMachineOutput.class);
-            }
-            validate();
-        }
-    }
-
-    protected boolean loadNetworkTile(NBTTagCompound tag, String tileIDKey, EnumFacing tileFace, Class<? extends WorldNetworkTile> tileType) {
-        UUID networkID = tag.hasUniqueId(tileIDKey) ? tag.getUniqueId(tileIDKey) : null;
-        int dimID = tag.getInteger("databaseID");
-        if (networkID == null) {
-            getNetworkAssistant(ItemStack.class).onNodePlaced(world, pos);
-            return false;
+        if (result.isEmpty()) {
+            getReturnedTravellers().remove(0);
         } else {
-            WorldNetworkDatabase networkDB = WorldNetworkDatabase.getNetworkDB(dimID);
-            Optional<Pair<BlockPos, EnumFacing>> any = networkDB.getRemappedNodes().keySet().stream()
-                    .filter(pair -> Objects.equals(pair.getLeft(), getPos()) && Objects.equals(pair.getValue(), tileFace)).findAny();
-            if (any.isPresent()) {
-                networkID = networkDB.getRemappedNodes().remove(any.get());
-                TeckleLog.debug("Found a remapped network id for " + pos.toString() + " mapped id to " + networkID);
-            }
-
-            IWorldNetwork network = WorldNetworkDatabase.getNetworkDB(dimID).get(networkID);
-            for (NodeContainer container : network.getNodeContainersAtPosition(pos)) {
-                if (Objects.equals(container.getFacing(), tileFace) && container.getNetworkTile() != null && tileType.isInstance(container.getNetworkTile())) {
-                    if (tileType == NetworkTileSortingMachineOutput.class) {
-                        outputTile = (NetworkTileSortingMachineOutput) container.getNetworkTile();
-                    } else {
-                        inputTile = (NetworkTileSortingMachineInput) container.getNetworkTile();
-                    }
-                    break;
-                }
-            }
-        }
-        return true;
-    }
-
-    @Override
-    public NBTTagCompound writeToNBT(NBTTagCompound tag) {
-        tag.setInteger("defaultRoute", this.defaultRoute.getMetadata());
-        tag.setInteger("cachedFace", this.outputTile.getOutputFace().getIndex());
-        NBTTagList coloursTag = new NBTTagList();
-        for (EnumDyeColor colour : this.colours) {
-            if (colour != null) {
-                coloursTag.appendTag(new NBTTagInt(colour.getMetadata()));
-            } else {
-                coloursTag.appendTag(new NBTTagInt(-1));
-            }
-        }
-        tag.setTag("colours", coloursTag);
-        if (FMLCommonHandler.instance().getEffectiveSide().isServer()) {
-            if (bufferData == null || filterData == null) {
-                validate();
-            }
-            tag.setUniqueId("buffer", bufferData.getId());
-            tag.setUniqueId("filter", filterData.getId());
-
-            tag.setInteger("databaseID", getWorld().provider.getDimension());
-            if (inputTile.getNode() == null || outputTile.getNode() == null)
-                getNetworkAssistant(ItemStack.class).onNodePlaced(world, pos);
-            tag.setUniqueId("inputTileID", inputTile.getNode().getNetwork().getNetworkID());
-            tag.setUniqueId("outputTileID", outputTile.getNode().getNetwork().getNetworkID());
-        }
-        return super.writeToNBT(tag);
-    }
-
-    public boolean isUsableByPlayer(EntityPlayer player) {
-        return this.world.getTileEntity(this.pos) == this && player.getDistanceSq((double) this.pos.getX() + 0.5D, (double) this.pos.getY() + 0.5D, (double) this.pos.getZ() + 0.5D) <= 64.0D;
-    }
-
-    @Override
-    public <T> T getCapability(@Nonnull Capability<T> capability, @Nullable EnumFacing facing) {
-        if (capability == CapabilityWorldNetworkTile.NETWORK_TILE_CAPABILITY) {
-            if (Objects.equals(facing, outputTile.getCapabilityFace()))
-                return (T) outputTile;
-            else if (Objects.equals(facing, inputTile.getCapabilityFace()))
-                return (T) inputTile;
-        }
-        return super.getCapability(capability, facing);
-    }
-
-    @Override
-    public boolean hasCapability(@Nonnull Capability<?> capability, @Nullable EnumFacing facing) {
-        if (capability == CapabilityWorldNetworkTile.NETWORK_TILE_CAPABILITY
-                && (Objects.equals(facing, getFacing()) || Objects.equals(facing, getFacing().getOpposite())))
-            return true;
-        return super.hasCapability(capability, facing);
-    }
-
-    @Override
-    public Object getServerElement(EntityPlayer player) {
-        return new ContainerSortingMachine(this, player);
-    }
-
-    @Override
-    @SideOnly(Side.CLIENT)
-    public Object getClientElement(EntityPlayer player) {
-        return new GuiSortingMachine(this, player);
-    }
-
-    public EnumFacing getFacing() {
-        if (getWorld() != null && getWorld().isBlockLoaded(getPos())) {
-            IBlockState thisState = getWorld().getBlockState(getPos());
-            if (Objects.equals(thisState.getBlock(), TeckleObjects.blockSortingMachine)) {
-                cachedFace = thisState.getValue(BlockSortingMachine.FACING);
-            }
+            WorldNetworkTraveller.setStack(traveller.data, result, level.registryAccess());
         }
 
-        return cachedFace;
+        if (result.getCount() != stackToInsert.getCount()) {
+            setTriggered();
+        }
     }
 
-    public ItemStack addToNetwork(IItemHandler source, int slot, int quantity, ImmutableMap<String, NBTBase> additionalData) {
-        ItemStack remaining = source.extractItem(slot, quantity, false).copy();
+    /**
+     * @return the inventory behind the machine, null if there isn't one.
+     */
+    @Nullable
+    public ResourceHandler<ItemResource> getSource() {
+        return ItemHandlers.get(level, worldPosition.relative(getFacing().getOpposite()), getFacing());
+    }
+
+    public Direction getFacing() {
+        BlockState state = getBlockState();
+        return state.getValue(BlockStateProperties.FACING);
+    }
+
+    public ItemStack addToNetwork(ResourceHandler<ItemResource> source, int slot, int quantity, Map<String, Tag> additionalData) {
+        ItemStack remaining = ItemHandlers.extract(source, slot, quantity, false);
         IWorldNetworkAssistant<ItemStack> networkAssistant = getNetworkAssistant(ItemStack.class);
-        remaining = networkAssistant.insertData((WorldNetworkEntryPoint) getOutputTile().getNode(), pos.offset(getFacing()), remaining, additionalData, false, false).copy();
-
+        remaining = networkAssistant.insertData((WorldNetworkEntryPoint) getOutputTile().getNode(), worldPosition.relative(getFacing()), remaining, additionalData, false, false);
         if (!remaining.isEmpty()) {
             if (remaining.getCount() != quantity) {
                 setTriggered();
             }
 
-            for (int i = 0; i < bufferData.getHandler().getSlots() && !remaining.isEmpty(); i++) {
-                remaining = bufferData.getHandler().insertItem(i, remaining, false);
+            for (int i = 0; i < getBufferData().getHandler().getSlots() && !remaining.isEmpty(); i++) {
+                remaining = getBufferData().getHandler().insertItem(i, remaining, false);
             }
 
             if (!remaining.isEmpty()) {
-                WorldNetworkTraveller fakeTravellerToDrop = new WorldNetworkTraveller(new NBTTagCompound());
-                remaining.writeToNBT(fakeTravellerToDrop.data.getCompoundTag("stack"));
-                DropActions.ITEMSTACK.getSecond().dropToWorld(fakeTravellerToDrop);
+                Block.popResource(level, worldPosition, remaining);
             }
         } else {
             setTriggered();
@@ -438,34 +217,23 @@ public class TileSortingMachine extends TileLitNetworkMember implements IElement
     }
 
     /**
-     * Get a list of stacks that can be sorted from the source.
-     *
-     * @param skipBuffer skip checking the buffer data
-     * @return the list of all itemstacks available for sorting.
+     * Gets the current items to iterate over when trying to push, gives priority to the buffer unless it's skipped.
      */
     public List<SlotData> getStacksToPush(boolean skipBuffer) {
-        skipBuffer |= bufferData == null;
-        List<SlotData> stacks = Lists.newArrayList();
+        List<SlotData> stacks = new ArrayList<>();
+        ResourceHandler<ItemResource> handler = getBufferData().getHandler();
 
-        if (!skipBuffer && !bufferData.getHandler().stream().allMatch(ItemStack::isEmpty)) {
-            for (int i = 0; i < bufferData.getHandler().getStacks().size(); i++) {
-                stacks.add(new SlotData(bufferData.getHandler(), i));
-            }
-            return stacks;
+        if (skipBuffer || getBufferData().getHandler().stream().allMatch(ItemStack::isEmpty)) {
+            handler = getSource();
         }
 
-        if (getSource() != null && getSource().hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, getFacing())) {
-            IItemHandler sourceItemHandler = getSource().getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, getFacing());
-            for (int i = 0; i < sourceItemHandler.getSlots(); i++) {
-                stacks.add(new SlotData(sourceItemHandler, i));
+        if (handler != null) {
+            for (int i = 0; i < handler.size(); i++) {
+                stacks.add(new SlotData(handler, i));
             }
         }
 
         return stacks;
-    }
-
-    public NetworkTileSortingMachineOutput getOutputTile() {
-        return outputTile;
     }
 
     public PullMode getPullMode() {
@@ -488,85 +256,111 @@ public class TileSortingMachine extends TileLitNetworkMember implements IElement
         }
     }
 
-    public int getSelectorPos() {
-        return selectorPos;
-    }
-
-    public void setSelectorPos(int selectorPos) {
-        this.selectorPos = selectorPos;
-    }
-
     public List<WorldNetworkTraveller> getReturnedTravellers() {
-        return outputTile.returnedTravellers;
+        return getOutputTile().returnedTravellers;
     }
 
-    public List<IItemHandler> getCompartmentHandlers() {
-        if (subHandlers == null || subHandlers.isEmpty()) {
-            subHandlers = new ArrayList<>();
-            for (int i = 0; i < 8; i++) {
-                subHandlers.add(filterData.getHandler().subHandler(i * 6, 6));
-            }
+    public List<ResourceHandler<ItemResource>> getCompartmentHandlers() {
+        List<ResourceHandler<ItemResource>> handlers = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            handlers.add(getFilterData().getHandler().subHandler(i * 6, 6));
         }
 
-        return subHandlers;
+        return handlers;
     }
 
-    public enum DefaultRoute implements IStringSerializable {
-        WHITE(0, "white", EnumDyeColor.WHITE),
-        ORANGE(1, "orange", EnumDyeColor.ORANGE),
-        MAGENTA(2, "magenta", EnumDyeColor.MAGENTA),
-        LIGHT_BLUE(3, "light_blue", EnumDyeColor.LIGHT_BLUE),
-        YELLOW(4, "yellow", EnumDyeColor.YELLOW),
-        LIME(5, "lime", EnumDyeColor.LIME),
-        PINK(6, "pink", EnumDyeColor.PINK),
-        GRAY(7, "gray", EnumDyeColor.GRAY),
-        SILVER(8, "silver", EnumDyeColor.SILVER),
-        CYAN(9, "cyan", EnumDyeColor.CYAN),
-        PURPLE(10, "purple", EnumDyeColor.PURPLE),
-        BLUE(11, "blue", EnumDyeColor.BLUE),
-        BROWN(12, "brown", EnumDyeColor.BROWN),
-        GREEN(13, "green", EnumDyeColor.GREEN),
-        RED(14, "red", EnumDyeColor.RED),
-        BLACK(15, "black", EnumDyeColor.BLACK),
-        NONE(16, "none", null),
-        BLOCKED(17, "blocked", null);
+    @Override
+    public Component getDisplayName() {
+        return getBlockState().getBlock().getName();
+    }
 
-        private static final DefaultRoute[] META_LOOKUP = new DefaultRoute[values().length];
+    @Override
+    public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player player) {
+        return new ContainerSortingMachine(containerId, inventory, this);
+    }
 
-        static {
-            for (DefaultRoute ingotType : values()) {
-                META_LOOKUP[ingotType.getMetadata()] = ingotType;
-            }
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        List<WorldNetworkTraveller> returned = List.copyOf(getReturnedTravellers());
+        super.preRemoveSideEffects(pos, state);
+
+        returned.forEach(traveller -> {
+            ItemStack stack = WorldNetworkTraveller.getStack(traveller.data, level.registryAccess());
+            if (!stack.isEmpty())
+                Block.popResource(level, pos, stack);
+        });
+        removePoolEntry(getFilterData());
+        removePoolEntry(getBufferData());
+    }
+
+    @Override
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        this.defaultRoute = DefaultRoute.byMetadata(input.getIntOr("defaultRoute", DefaultRoute.NONE.getMetadata()));
+        int[] savedColours = input.getIntArray("colours").orElse(new int[0]);
+        for (int i = 0; i < colours.length; i++) {
+            this.colours[i] = i < savedColours.length && savedColours[i] > -1 ? DyeColor.byId(savedColours[i]) : null;
         }
+        this.bufferID = input.read("buffer", UUIDUtil.CODEC).orElse(this.bufferID);
+        this.filterID = input.read("filter", UUIDUtil.CODEC).orElse(this.filterID);
+    }
 
-        private final int meta;
+    @Override
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        output.putInt("defaultRoute", this.defaultRoute.getMetadata());
+        output.putIntArray("colours", Arrays.stream(this.colours).mapToInt(c -> c == null ? -1 : c.getId()).toArray());
+        if (bufferID != null)
+            output.store("buffer", UUIDUtil.CODEC, bufferID);
+        if (filterID != null)
+            output.store("filter", UUIDUtil.CODEC, filterID);
+    }
+
+    public enum DefaultRoute {
+        WHITE("white", DyeColor.WHITE),
+        ORANGE("orange", DyeColor.ORANGE),
+        MAGENTA("magenta", DyeColor.MAGENTA),
+        LIGHT_BLUE("light_blue", DyeColor.LIGHT_BLUE),
+        YELLOW("yellow", DyeColor.YELLOW),
+        LIME("lime", DyeColor.LIME),
+        PINK("pink", DyeColor.PINK),
+        GRAY("gray", DyeColor.GRAY),
+        LIGHT_GRAY("light_gray", DyeColor.LIGHT_GRAY),
+        CYAN("cyan", DyeColor.CYAN),
+        PURPLE("purple", DyeColor.PURPLE),
+        BLUE("blue", DyeColor.BLUE),
+        BROWN("brown", DyeColor.BROWN),
+        GREEN("green", DyeColor.GREEN),
+        RED("red", DyeColor.RED),
+        BLACK("black", DyeColor.BLACK),
+        NONE("none", null),
+        BLOCKED("blocked", null);
+
         private final String name;
-        private final EnumDyeColor colour;
+        private final DyeColor colour;
 
-        DefaultRoute(int meta, String name, EnumDyeColor colour) {
-            this.meta = meta;
+        DefaultRoute(String name, DyeColor colour) {
             this.name = name;
             this.colour = colour;
         }
 
         public static DefaultRoute byMetadata(int meta) {
-            if (meta < 0 || meta >= META_LOOKUP.length) {
+            if (meta < 0 || meta >= values().length) {
                 meta = 0;
             }
 
-            return META_LOOKUP[meta];
+            return values()[meta];
         }
 
         public int getMetadata() {
-            return this.meta;
+            return this.ordinal();
         }
 
-        @Override
         public String getName() {
             return "defaultroute." + this.name;
         }
 
-        public EnumDyeColor getColour() {
+        public DyeColor getColour() {
             return colour;
         }
 

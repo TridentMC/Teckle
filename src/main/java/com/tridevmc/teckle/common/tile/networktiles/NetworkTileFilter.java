@@ -1,76 +1,48 @@
 package com.tridevmc.teckle.common.tile.networktiles;
 
-import com.tridevmc.teckle.api.IWorldNetwork;
-import com.tridevmc.teckle.common.TeckleObjects;
-import com.tridevmc.teckle.common.block.BlockFilter;
 import com.tridevmc.teckle.common.tile.TileFilter;
 import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerEntry;
 import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerPool;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
-import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
-import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.item.EnumDyeColor;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
-import java.util.Objects;
+import javax.annotation.Nullable;
 import java.util.UUID;
-
 
 public class NetworkTileFilter extends NetworkTileTransposer {
 
-    public EnumDyeColor cachedColour = null;
-    public UUID filterID;
+    public DyeColor cachedColour = null;
     public AdvancedStackHandlerEntry filterData;
 
-    public NetworkTileFilter(World world, BlockPos pos, EnumFacing face) {
-        super(world, pos, face);
-    }
-
-    public NetworkTileFilter(TileFilter filter) {
-        super(filter.getWorld(), filter.getPos(), null);
-        this.filterData = filter.filterData;
-        this.bufferData = filter.bufferData;
-        this.filterID = filter.filterID;
-        this.bufferID = filter.bufferID;
+    public NetworkTileFilter(Level level, BlockPos pos, Direction face) {
+        super(level, pos, face);
     }
 
     @Override
-    public WorldNetworkNode createNode(IWorldNetwork network, BlockPos pos) {
-        this.setPos(pos);
-        return new WorldNetworkEntryPoint(network, pos, getCapabilityFace(), getOutputFace());
-    }
-
-    @Override
-    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, EnumFacing from) {
-        if (Objects.equals(traveller.getEntryPoint().getPosition(), this.getPos()))
+    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, Direction from) {
+        if (traveller.getEntryPoint().getPosition().equals(this.getPos()))
             return true;
 
-        if (Objects.equals(from, getOutputFace().getOpposite()) && !this.isPowered()) {
+        if (from == getOutputFace().getOpposite() && !this.isPowered()) {
             // Allows use of filters for filtering items already in tubes. Not really a good reason to do this but it was possible in RP2 so it's possible in Teckle.
-            ItemStack travellerStack = new ItemStack(traveller.data.getCompoundTag("stack"));
-            boolean foundNonEmptySlot = false;
-            boolean colourMatches = !traveller.data.hasKey("colour");
-            if (!colourMatches) {
-                if (this.getColour() == null) {
-                    colourMatches = true;
-                } else {
-                    colourMatches = Objects.equals(this.getColour(), EnumDyeColor.byMetadata(traveller.data.getInteger("colour")));
-                }
-            }
-
-            if (!colourMatches)
+            ItemStack travellerStack = traveller.getStack();
+            DyeColor travellerColour = WorldNetworkTraveller.getColour(traveller.data);
+            if (travellerColour != null && this.getColour() != null && this.getColour() != travellerColour)
                 return false;
 
+            boolean foundNonEmptySlot = false;
             for (int i = 0; i < filterData.getHandler().getSlots(); i++) {
-                if (!filterData.getHandler().getStackInSlot(i).isEmpty()) {
+                ItemStack filterStack = filterData.getHandler().getStackInSlot(i);
+                if (!filterStack.isEmpty()) {
                     foundNonEmptySlot = true;
-
-                    if (filterData.getHandler().getStackInSlot(i).isItemEqualIgnoreDurability(travellerStack)) {
+                    if (ItemStack.isSameItem(filterStack, travellerStack)) {
                         return true;
                     }
                 }
@@ -78,74 +50,33 @@ public class NetworkTileFilter extends NetworkTileTransposer {
 
             return !foundNonEmptySlot;
         }
+
         return false;
     }
 
-    private boolean isPowered() {
-        if (getWorld() != null && getWorld().isBlockLoaded(getPos()) && Objects.equals(getWorld().getBlockState(getPos()).getBlock(), TeckleObjects.blockFilter)) {
-            return getWorld().getBlockState(getPos()).getValue(BlockFilter.TRIGGERED);
-        }
-        return false;
-    }
-
-    public EnumDyeColor getColour() {
-        if (getWorld() != null && getWorld().isBlockLoaded(getPos()) && getWorld().getTileEntity(getPos()) instanceof TileFilter) {
-            this.cachedColour = ((TileFilter) getWorld().getTileEntity(getPos())).colour;
+    @Nullable
+    public DyeColor getColour() {
+        if (getLevel() != null && getLevel().isLoaded(getPos()) && getLevel().getBlockEntity(getPos()) instanceof TileFilter filter) {
+            this.cachedColour = filter.colour;
         }
 
         return this.cachedColour;
     }
 
     @Override
-    public boolean canConnectTo(EnumFacing side) {
-        return side.equals(getOutputFace()) || side.getOpposite().equals(getOutputFace());
-    }
-
-    @Override
-    public EnumFacing getOutputFace() {
-        if (getWorld() != null && getWorld().isBlockLoaded(getPos())) {
-            IBlockState thisState = getWorld().getBlockState(getPos());
-            if (thisState.getBlock() instanceof BlockFilter) {
-                cachedFace = thisState.getValue(BlockFilter.FACING);
-                if (getNode() instanceof WorldNetworkEntryPoint)
-                    ((WorldNetworkEntryPoint) getNode()).setOutputFace(cachedFace);
-            }
-        }
-
-        return cachedFace;
-    }
-
-    @Override
-    public void acceptReturn(WorldNetworkTraveller traveller, EnumFacing side) {
-        if (!traveller.data.hasKey("stack"))
-            return; // wtf am I supposed to do with this???
-
-        ItemStack stack = new ItemStack(traveller.data.getCompoundTag("stack"));
-        EnumFacing facing = getOutputFace();
-        handleReturnStack(side, stack, facing);
-    }
-
-    @Override
-    public NBTTagCompound serializeNBT() {
-        NBTTagCompound tag = new NBTTagCompound();
-        if (getColour() != null) {
-            tag.setInteger("colour", getColour().getMetadata());
-        } else {
-            tag.removeTag("colour");
-        }
-        tag.setInteger("cachedFace", getOutputFace().getIndex());
-        tag.setUniqueId("buffer", bufferID);
-        tag.setUniqueId("filter", filterID);
+    protected CompoundTag save() {
+        CompoundTag tag = super.save();
+        if (getColour() != null)
+            tag.putInt("colour", getColour().getId());
+        tag.store("filter", UUIDUtil.CODEC, filterData.getId());
         return tag;
     }
 
     @Override
-    public void deserializeNBT(NBTTagCompound tag) {
-        this.cachedColour = !tag.hasKey("colour") ? null : EnumDyeColor.byMetadata(tag.getInteger("colour"));
-        this.cachedFace = EnumFacing.values()[tag.getInteger("cachedFace")];
-        this.bufferID = tag.getUniqueId("buffer");
-        this.filterID = tag.getUniqueId("filter");
-        this.bufferData = AdvancedStackHandlerPool.getPool(getWorld().provider.getDimension()).get(bufferID);
-        this.filterData = AdvancedStackHandlerPool.getPool(getWorld().provider.getDimension()).get(filterID);
+    protected void load(CompoundTag tag) {
+        super.load(tag);
+        this.cachedColour = tag.getInt("colour").map(DyeColor::byId).orElse(null);
+        UUID filterID = tag.read("filter", UUIDUtil.CODEC).orElse(null);
+        this.filterData = AdvancedStackHandlerPool.getPool((ServerLevel) getLevel()).getOrCreatePoolEntry(filterID, getPos(), 9);
     }
 }

@@ -20,151 +20,118 @@ import com.tridevmc.teckle.common.worldnetwork.common.WorldNetwork;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import com.tridevmc.teckle.common.worldnetwork.common.node.NodeContainer;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ITickable;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.common.util.INBTSerializable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
-/**
- * Base interface for world networks. In case the default implementation is not suitable.
- */
-public interface IWorldNetwork extends INBTSerializable<NBTTagCompound>, ITickable {
+public interface IWorldNetwork {
+
     /**
-     * Register a node in the network.
+     * Register a node to the network.
      *
      * @param node the node to register.
      */
     void registerNode(WorldNetworkNode node);
 
     /**
-     * Unregister a node in the network.
+     * Unregister a node from the network.
      *
      * @param node the node to unregister.
      */
     void unregisterNode(WorldNetworkNode node);
 
     /**
-     * Unregisters the node at the given position for the given side.
+     * Unregister any nodes at the given position.
      *
      * @param nodePosition the position of the node to unregister.
-     * @param face         the capability face of the node, can be null.
+     * @param face         the face of the node to unregister, null for all faces.
      */
-    void unregisterNodeAtPosition(BlockPos nodePosition, @Nullable EnumFacing face);
+    void unregisterNodeAtPosition(BlockPos nodePosition, @Nullable Direction face);
 
     /**
-     * Gets the nodes at the given position.
+     * Get all node containers at the given position.
      *
-     * @param pos the position of the node.
-     * @return the nodes found.
+     * @param pos the position of the container.
+     * @return the node containers at the given position, empty if there are none.
      */
-    List<NodeContainer> getNodeContainersAtPosition(@Nonnull BlockPos pos);
+    List<NodeContainer> getNodeContainersAtPosition(BlockPos pos);
 
     /**
-     * Gets the node at the given position, on the given side.
+     * Gets the node at the position on the given face.
      *
-     * @param pos     the position of the node
-     * @param capFace the face the node is on, or null for an all block node.
-     * @return the node if available, null otherwise.
+     * @param pos     the position of the node.
+     * @param capFace the face the node is on.
+     * @return the node at the position, null if nothing found.
      */
     @Nullable
-    WorldNetworkNode getNode(@Nonnull BlockPos pos, @Nullable EnumFacing capFace);
+    WorldNetworkNode getNode(BlockPos pos, @Nullable Direction capFace);
 
-    /**
-     * Checks if there's a node present at the given position.
-     *
-     * @param nodePosition the position to check.
-     * @return true if a node was found, false otherwise.
-     */
     boolean isNodePresent(BlockPos nodePosition);
 
-    boolean isNodePresent(BlockPos nodePosition, EnumFacing facing);
+    boolean isNodePresent(BlockPos nodePosition, @Nullable Direction facing);
 
     /**
-     * Creates a stream of all the nodes in the network
-     *
-     * @return the stream of all nodes in this network.
+     * @return a stream of all nodes in the network.
      */
     Stream<NodeContainer> nodeStream();
 
     /**
-     * Creates a list of all the nodes in the network.
+     * Get all nodes, only use this if you have to, streaming the nodes is preferred.
      *
-     * @return the list of all nodes in the network.
+     * @return all nodes in the network.
      */
     List<NodeContainer> getNodes();
 
-    /**
-     * Creates a list of all the positions that nodes occupy in the network.
-     *
-     * @return a list of all occupied positions.
-     */
     List<BlockPos> getNodePositions();
 
     /**
-     * Register a traveller in the network.
+     * Register a traveller to the network.
      *
      * @param traveller the traveller to register.
-     * @param send      if data should be sent to clients set to true, if not set to false.
+     * @param send      if true send a message to clients about the registration.
      */
     void registerTraveller(WorldNetworkTraveller traveller, boolean send);
 
     /**
-     * Unregister a traveller in the network
+     * Remove a traveller from the network.
      *
-     * @param traveller the traveller to remove.
-     * @param immediate if true remove the traveller immediately instead of queueing for removal on next tick.
-     * @param send      if data should be sent to clients set to true if not set to false.
+     * @param traveller the traveller to unregister.
+     * @param immediate determines if the traveller should be removed immediately, or at the end of the current tick.
+     * @param send      if true send a message to clients about the removal.
      */
     void unregisterTraveller(WorldNetworkTraveller traveller, boolean immediate, boolean send);
 
-    /**
-     * Unregister a traveller in the network
-     *
-     * @param data      the data of the traveller to remove.
-     * @param immediate if true remove the traveller immediately instead of queueing for removal on next tick.
-     * @param send      if data should be sent to clients set to true if not set to false.
-     */
-    void unregisterTraveller(NBTTagCompound data, boolean immediate, boolean send);
+    ServerLevel getLevel();
 
     /**
-     * Get the world that this network resides in.
-     *
-     * @return the world the network is in.
-     */
-    World getWorld();
-
-    /**
-     * Merge this network and the given network into one network.
+     * Merge this network with the given network.
      *
      * @param otherNetwork the network to merge with.
-     * @return the resulted merged network.
+     * @return the resulting network from the merge.
      */
     WorldNetwork merge(IWorldNetwork otherNetwork);
 
     /**
-     * Transfer the data from this network to the given network.
+     * Transfer all network information to the given network.
      *
-     * @param to the network to transfer to.
+     * @param to the network to transfer all data to.
      */
     void transferNetworkData(IWorldNetwork to);
 
     /**
-     * Checks that the network's connections are fully valid, performs a split if needed.
+     * Check that all nodes are connected, splitting the network if they're not.
      */
     void validateNetwork();
 
-    /**
-     * Get the unique id of this network.
-     *
-     * @return the network's id.
-     */
     UUID getNetworkID();
+
+    void update();
+
+    CompoundTag save();
 }

@@ -16,231 +16,203 @@
 
 package com.tridevmc.teckle.common.tile;
 
-import com.tridevmc.teckle.api.IWorldNetwork;
-import com.tridevmc.teckle.api.capabilities.CapabilityWorldNetworkTile;
+import com.tridevmc.teckle.common.tile.base.ITickingTile;
 import com.tridevmc.teckle.api.capabilities.IWorldNetworkAssistant;
-import com.tridevmc.teckle.common.TeckleLog;
+import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
 import com.tridevmc.teckle.common.TeckleMod;
-import com.tridevmc.teckle.common.block.BlockTransposer;
+import com.tridevmc.teckle.common.TeckleObjects;
+import com.tridevmc.teckle.common.helper.ItemHandlers;
 import com.tridevmc.teckle.common.tile.base.TileNetworkMember;
 import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerEntry;
-import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerPool;
 import com.tridevmc.teckle.common.tile.networktiles.NetworkTileTransposer;
-import com.tridevmc.teckle.common.worldnetwork.common.DropActions;
-import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkDatabase;
-import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
-import com.tridevmc.teckle.common.worldnetwork.common.node.NodeContainer;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
-import com.google.common.collect.ImmutableMap;
-import net.minecraft.block.BlockSourceImpl;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.dispenser.BehaviorDefaultDispenseItem;
-import net.minecraft.dispenser.PositionImpl;
-import net.minecraft.entity.item.EntityItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.network.NetworkManager;
-import net.minecraft.network.play.server.SPacketUpdateTileEntity;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ITickable;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3i;
-import net.minecraft.world.World;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.fml.common.FMLCommonHandler;
-import net.minecraftforge.items.CapabilityItemHandler;
-import net.minecraftforge.items.IItemHandler;
-import org.apache.commons.lang3.tuple.Pair;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import java.util.UUID;
 
-public class TileTransposer extends TileNetworkMember implements ITickable {
+public class TileTransposer extends TileNetworkMember implements ITickingTile {
 
-    public UUID bufferID;
-    public AdvancedStackHandlerEntry bufferData;
+    private UUID bufferID;
+    private AdvancedStackHandlerEntry bufferData;
     private NetworkTileTransposer networkTile;
     private int cooldown = 0;
 
+    public TileTransposer(BlockPos pos, BlockState state) {
+        this(TeckleObjects.tileTransposer.get(), pos, state);
+    }
+
+    protected TileTransposer(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+        super(type, pos, state);
+    }
+
+    public AdvancedStackHandlerEntry getBufferData() {
+        if (bufferData == null) {
+            bufferData = getPoolEntry(bufferID, 9);
+            bufferID = bufferData.getId();
+        }
+        return bufferData;
+    }
+
+    public NetworkTileTransposer getNetworkTile() {
+        if (networkTile == null && level != null) {
+            networkTile = createNetworkTile();
+            fillNetworkTile(networkTile);
+        }
+        return networkTile;
+    }
+
+    protected NetworkTileTransposer createNetworkTile() {
+        return new NetworkTileTransposer(level, worldPosition, null);
+    }
+
+    protected void fillNetworkTile(NetworkTileTransposer tile) {
+        tile.bufferData = getBufferData();
+    }
+
     @Override
-    public void validate() {
-        try {
-            AdvancedStackHandlerPool pool = AdvancedStackHandlerPool.getPool(world);
-            this.bufferData = pool.getOrCreatePoolEntry(bufferID, getPos(), 9);
-            this.bufferID = bufferData.getId();
-
-            if (getNetworkTile() == null)
-                this.setNetworkTile(new NetworkTileTransposer(this));
-
-            this.getNetworkTile().bufferData = this.bufferData;
-            this.getNetworkTile().bufferID = this.bufferID;
-
-            this.tileEntityInvalid = false;
-        } catch (Exception e) {
-            TeckleLog.error("Failed to validate transposer. {}", e);
-        }
+    public WorldNetworkTile getNetworkTile(@Nullable Direction side) {
+        return getNetworkTile();
     }
 
-
-    /**
-     * Attempt to push to our network, by pulling from our input position.
-     *
-     * @return true if a push occurred, false otherwise.
-     */
-    public boolean tryPush() {
-        boolean result = false;
-
-        if (cooldown > 0)
-            return result;
-        try {
-            TileEntity potentialInsertionTile = world.getTileEntity(pos.offset(getNetworkTile().getOutputFace()));
-            boolean destinationIsAir = world.isAirBlock(pos.offset(getNetworkTile().getOutputFace()));
-            boolean hasInsertionDestination = potentialInsertionTile != null && ((getNetworkTile().getNode() != null && getNetworkTile().getNode().getNetwork() != null)
-                    || (potentialInsertionTile.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, getNetworkTile().getOutputFace().getOpposite())));
-
-            if (!world.isRemote && (hasInsertionDestination || destinationIsAir)) {
-                WorldNetworkEntryPoint thisNode = (WorldNetworkEntryPoint) getNetworkTile().getNode().getNetwork().getNode(pos, null);
-                EnumFacing facing = getNetworkTile().getOutputFace();
-
-                ItemStack extractionData = getExtractionData(facing);
-
-                if (!extractionData.isEmpty()) {
-                    if (hasInsertionDestination) {
-                        result = attemptInsertion(potentialInsertionTile, thisNode, extractionData);
-                    } else {
-                        result = ejectExtractionData(facing, extractionData);
-                    }
-                }
-
-            }
-
-        } catch (NullPointerException e) {
-            boolean nullCheck = getNetworkTile() == null;
-            String debugInfo = "NTile " + (nullCheck ? "null" : getNetworkTile().toString());
-            nullCheck = nullCheck || getNetworkTile().getNode() == null;
-            debugInfo += " node " + (nullCheck ? "null" : getNetworkTile().getNode().toString());
-            nullCheck = nullCheck || getNetworkTile().getNode().getNetwork() == null;
-            debugInfo += " network " + (nullCheck ? "null" : getNetworkTile().getNode().getNetwork().toString());
-            TeckleLog.error("****************Teckle Encountered An Error*******************");
-            TeckleLog.error("Caught NPE in tryPush!, {}", this);
-            TeckleLog.error("Here's some useful debug info, {}", debugInfo);
-            e.printStackTrace();
-            TeckleLog.error("**************************************************************");
-        }
-        cooldown = TeckleMod.CONFIG.transposerCooldown;
-        return result;
+    @Override
+    protected List<WorldNetworkTile> getNetworkTiles() {
+        return List.of(getNetworkTile());
     }
 
-    private boolean ejectExtractionData(EnumFacing facing, ItemStack extractionData) {
-        BlockSourceImpl coords = new BlockSourceImpl(world, pos);
-        double d0 = coords.getX() + 0.7D * (double) getNetworkTile().getOutputFace().getXOffset();
-        double d1 = coords.getY() + 0.7D * (double) getNetworkTile().getOutputFace().getYOffset();
-        double d2 = coords.getZ() + 0.7D * (double) getNetworkTile().getOutputFace().getZOffset();
-        BehaviorDefaultDispenseItem.doDispense(world, extractionData, 6, facing, new PositionImpl(d0, d1, d2));
-
+    @Override
+    protected boolean adoptNetworkTile(WorldNetworkTile tile) {
+        if (tile.getClass() != createNetworkTile().getClass())
+            return false;
+        networkTile = (NetworkTileTransposer) tile;
+        fillNetworkTile(networkTile);
         return true;
     }
 
-    private boolean attemptInsertion(TileEntity potentialInsertionTile, WorldNetworkEntryPoint thisNode, ItemStack extractionData) {
-        IWorldNetworkAssistant<ItemStack> networkAssistant = getNetworkAssistant(ItemStack.class);
-        ItemStack remaining = networkAssistant.insertData(thisNode, potentialInsertionTile.getPos(), extractionData,
-                ImmutableMap.of(), false, false).copy();
-
-        remaining = reinsertOrDrop(remaining);
-
-        return remaining.isEmpty();
+    protected int getPushCooldown() {
+        return TeckleMod.CONFIG.transposerCooldown;
     }
 
     /**
-     * Try and insert any remainder into the internal buffer,
-     * if there's anything that cant fit then drop it to the world.
-     *
-     * @param remaining the current remainder.
-     * @return the result of the insertion or drop.
+     * Additional data to send along with anything pushed into the network.
      */
-    protected ItemStack reinsertOrDrop(ItemStack remaining) {
-        if (!remaining.isEmpty()) {
-            for (int i = 0; i < bufferData.getHandler().getSlots() && !remaining.isEmpty(); i++) {
-                remaining = bufferData.getHandler().insertItem(i, remaining, false);
-            }
-
-            if (!remaining.isEmpty()) {
-                WorldNetworkTraveller fakeTravellerToDrop = new WorldNetworkTraveller(new NBTTagCompound());
-                remaining.writeToNBT(fakeTravellerToDrop.data.getCompoundTag("stack"));
-                DropActions.ITEMSTACK.getSecond().dropToWorld(fakeTravellerToDrop);
-            }
-        }
-        return remaining;
+    protected Map<String, Tag> getTravellerData() {
+        return Map.of();
     }
 
     /**
-     * Determine the data that will be sent as a traveller or dropped from the output.
+     * Try and push an item into the network or the world.
      *
-     * @param facing the output face.
-     * @return the stack to use.
+     * @return true if successful, false otherwise.
      */
-    private ItemStack getExtractionData(EnumFacing facing) {
-        ItemStack extractionData = ItemStack.EMPTY;
+    public boolean tryPush() {
+        boolean result = false;
+        NetworkTileTransposer tile = getNetworkTile();
+        if (cooldown > 0 || tile.getNode() == null || tile.getNode().getNetwork() == null)
+            return false;
 
-        if (bufferData == null)
-            return extractionData;
+        Direction facing = tile.getOutputFace();
+        BlockPos outputPos = worldPosition.relative(facing);
+        boolean destinationIsAir = level.isEmptyBlock(outputPos);
+        boolean hasInsertionDestination = level.getBlockEntity(outputPos) != null;
 
-        // Check if the buffer is empty first...
-        int bufferSlot = -1;
-        for (int i = 0; i < bufferData.getHandler().getSlots(); i++) {
-            if (!bufferData.getHandler().getStackInSlot(i).isEmpty()) {
-                bufferSlot = i;
-                break;
-            }
-        }
-
-        if (bufferSlot != -1) {
-            extractionData = bufferData.getHandler().extractItem(bufferSlot, 1, false);
-        } else {
-            if (world.getTileEntity(pos.offset(facing.getOpposite())) != null && world.getTileEntity(pos.offset(facing.getOpposite()))
-                    .hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, facing)) {
-                IItemHandler itemHandler = world.getTileEntity(pos.offset(facing.getOpposite()))
-                        .getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, facing);
-                for (int slot = 0; slot < itemHandler.getSlots() && extractionData.isEmpty(); slot++) {
-                    ItemStack extractTest = itemHandler.extractItem(slot, 1, true);
-                    if (!extractTest.isEmpty())
-                        extractionData = itemHandler.extractItem(slot, 1, false);
+        if (hasInsertionDestination || destinationIsAir) {
+            WorldNetworkEntryPoint thisNode = (WorldNetworkEntryPoint) tile.getNode().getNetwork().getNode(worldPosition, null);
+            for (ItemStack extractionData : getExtractionData(facing)) {
+                if (extractionData.isEmpty())
+                    continue;
+                if (hasInsertionDestination) {
+                    result = attemptInsertion(outputPos, thisNode, extractionData);
+                } else {
+                    result = ejectExtractionData(facing, extractionData);
                 }
             }
         }
 
-        return extractionData;
+        cooldown = getPushCooldown();
+        return result;
     }
 
-    @Nullable
-    @Override
-    public SPacketUpdateTileEntity getUpdatePacket() {
-        return new SPacketUpdateTileEntity(this.pos, 0, getUpdateTag());
+    private boolean ejectExtractionData(Direction facing, ItemStack extractionData) {
+        double x = worldPosition.getX() + 0.5D + 0.7D * facing.getStepX();
+        double y = worldPosition.getY() + 0.5D + 0.7D * facing.getStepY();
+        double z = worldPosition.getZ() + 0.5D + 0.7D * facing.getStepZ();
+        DefaultDispenseItemBehavior.spawnItem(level, extractionData, 6, facing, new Vec3(x, y, z));
+        return true;
+    }
+
+    private boolean attemptInsertion(BlockPos outputPos, WorldNetworkEntryPoint thisNode, ItemStack extractionData) {
+        IWorldNetworkAssistant<ItemStack> networkAssistant = getNetworkAssistant(ItemStack.class);
+        ItemStack remaining = networkAssistant.insertData(thisNode, outputPos, extractionData, getTravellerData(), false, false);
+
+        return reinsertOrDrop(remaining).isEmpty();
+    }
+
+    /**
+     * Try and put a stack back into the buffer, drop whatever can't go back in.
+     */
+    protected ItemStack reinsertOrDrop(ItemStack remaining) {
+        if (!remaining.isEmpty()) {
+            for (int i = 0; i < getBufferData().getHandler().getSlots() && !remaining.isEmpty(); i++) {
+                remaining = getBufferData().getHandler().insertItem(i, remaining, false);
+            }
+
+            if (!remaining.isEmpty()) {
+                Block.popResource(level, worldPosition, remaining);
+            }
+        }
+
+        return remaining;
+    }
+
+    protected List<ItemStack> getExtractionData(Direction facing) {
+        // Check if the buffer is empty first...
+        for (int i = 0; i < getBufferData().getHandler().getSlots(); i++) {
+            if (!getBufferData().getHandler().getStackInSlot(i).isEmpty()) {
+                return List.of(getBufferData().getHandler().extractItem(i, getExtractionCount(), false));
+            }
+        }
+
+        ResourceHandler<ItemResource> source = ItemHandlers.get(level, worldPosition.relative(facing.getOpposite()), facing);
+        return source == null ? List.of() : List.of(extractFrom(source));
+    }
+
+    protected int getExtractionCount() {
+        return 1;
+    }
+
+    protected ItemStack extractFrom(ResourceHandler<ItemResource> source) {
+        for (int slot = 0; slot < source.size(); slot++) {
+            ItemStack extracted = ItemHandlers.extract(source, slot, 1, false);
+            if (!extracted.isEmpty())
+                return extracted;
+        }
+        return ItemStack.EMPTY;
     }
 
     @Override
-    public void onDataPacket(NetworkManager net, SPacketUpdateTileEntity pkt) {
-        handleUpdateTag(pkt.getNbtCompound());
-    }
-
-    @Override
-    public void handleUpdateTag(NBTTagCompound tag) {
-        super.readFromNBT(tag);
-    }
-
-    @Override
-    public boolean shouldRefresh(World world, BlockPos pos, IBlockState oldState, IBlockState newSate) {
-        return oldState.getBlock() != newSate.getBlock() && super.shouldRefresh(world, pos, oldState, newSate);
-    }
-
-    @Override
-    public void update() {
-        if (world.isRemote || getNetworkTile().getNode() == null || getNetworkTile().getNode().getNetwork() == null)
+    public void tick() {
+        NetworkTileTransposer tile = getNetworkTile();
+        if (tile.getNode() == null || tile.getNode().getNetwork() == null)
             return;
 
         if (cooldown > 0) {
@@ -251,133 +223,72 @@ public class TileTransposer extends TileNetworkMember implements ITickable {
     }
 
     /**
-     * Checks for any items in front of the input face of the block and then inserts them into the buffer.
-     *
-     * @param increaseDistance determines if an extended distance is used.
+     * Pulls any item entities in front of the input into the buffer.
      */
     protected void pullItemEntities(boolean increaseDistance) {
-        Vec3i inputVec = getNetworkTile().getOutputFace().getOpposite().getDirectionVec();
-        BlockPos neighbourPos = pos.add(inputVec);
-        boolean canGatherItems = world.isAirBlock(neighbourPos) && canFitItemsInBuffer();
-        if (canGatherItems) {
-            List<EntityItem> itemsToPickup = getItemsInBlockPos(neighbourPos);
-            if (increaseDistance && world.isAirBlock(neighbourPos.add(inputVec)))
-                itemsToPickup.addAll(getItemsInBlockPos(neighbourPos.add(inputVec)));
+        Direction inputFace = getNetworkTile().getOutputFace().getOpposite();
+        BlockPos neighbourPos = worldPosition.relative(inputFace);
 
-            for (EntityItem entityItem : itemsToPickup) {
-                ItemStack entityStack = entityItem.getItem().copy();
+        boolean canGatherItems = level.isEmptyBlock(neighbourPos) && canFitItemsInBuffer();
+        if (!canGatherItems)
+            return;
 
-                for (int i = 0; i < bufferData.getHandler().getSlots() && !entityStack.isEmpty(); i++) {
-                    entityStack = bufferData.getHandler().insertItem(i, entityStack, false);
-                }
+        List<ItemEntity> itemsToPickup = new ArrayList<>(getItemsInBlockPos(neighbourPos));
+        BlockPos furtherPos = neighbourPos.relative(inputFace);
+        if (increaseDistance && level.isEmptyBlock(furtherPos))
+            itemsToPickup.addAll(getItemsInBlockPos(furtherPos));
 
-                entityItem.setItem(entityStack);
-                if (entityStack.isEmpty()) {
-                    world.removeEntity(entityItem);
-                }
-
-                canGatherItems = canFitItemsInBuffer();
-                if (!canGatherItems)
-                    break;
+        for (ItemEntity itemEntity : itemsToPickup) {
+            ItemStack entityStack = itemEntity.getItem().copy();
+            for (int i = 0; i < getBufferData().getHandler().getSlots() && !entityStack.isEmpty(); i++) {
+                entityStack = getBufferData().getHandler().insertItem(i, entityStack, false);
             }
+
+            if (entityStack.isEmpty()) {
+                itemEntity.discard();
+            } else {
+                itemEntity.setItem(entityStack);
+            }
+
+            if (!canFitItemsInBuffer())
+                break;
         }
     }
 
     public boolean canFitItemsInBuffer() {
-        if (bufferData == null)
-            validate();
-
-        for (int i = 0; i < bufferData.getHandler().getSlots(); i++) {
-            if (bufferData.getHandler().getStackInSlot(i).isEmpty() || bufferData.getHandler().getStackInSlot(i).getCount() < bufferData.getHandler().getSlotLimit(i)) {
+        for (int i = 0; i < getBufferData().getHandler().getSlots(); i++) {
+            ItemStack stack = getBufferData().getHandler().getStackInSlot(i);
+            if (stack.isEmpty() || stack.getCount() < getBufferData().getHandler().getSlotLimit(i)) {
                 return true;
             }
         }
-
         return false;
     }
 
-    @Override
-    public NBTTagCompound writeToNBT(NBTTagCompound tag) {
-        if (FMLCommonHandler.instance().getEffectiveSide().isServer() && !(this instanceof TileFilter)) {
-            if (bufferData == null)
-                validate();
-            tag.setUniqueId("buffer", bufferData.getId());
-
-            tag.setInteger("databaseID", getWorld().provider.getDimension());
-            if (getNetworkTile().getNode() == null)
-                getNetworkAssistant(ItemStack.class).onNodePlaced(world, pos);
-
-            tag.setUniqueId("networkID", getNetworkTile().getNode().getNetwork().getNetworkID());
-        }
-        return super.writeToNBT(tag);
-    }
-
-    @Override
-    public void readFromNBT(NBTTagCompound tag) {
-        super.readFromNBT(tag);
-
-        if (FMLCommonHandler.instance().getEffectiveSide().isServer() && !(this instanceof TileFilter)) {
-            if (tag.hasKey("buffer")) {
-                validate();
-                bufferData.getHandler().deserializeNBT(tag.getCompoundTag("buffer"));
-                tag.removeTag("buffer");
-            } else if (tag.hasUniqueId("buffer")) {
-                this.bufferID = tag.getUniqueId("buffer");
-                this.bufferData = AdvancedStackHandlerPool.getPool(world.provider.getDimension()).get(bufferID);
-            }
-
-            UUID networkID = tag.hasUniqueId("networkID") ? tag.getUniqueId("networkID") : null;
-            int dimID = tag.getInteger("databaseID");
-            if (networkID == null) {
-                getNetworkAssistant(ItemStack.class).onNodePlaced(world, pos);
-            } else {
-                WorldNetworkDatabase networkDB = WorldNetworkDatabase.getNetworkDB(dimID);
-                Optional<Pair<BlockPos, EnumFacing>> any = networkDB.getRemappedNodes().keySet().stream()
-                        .filter(pair -> pair.getLeft() == getPos() && pair.getValue() == networkTile.getCapabilityFace())
-                        .findAny();
-                if (any.isPresent()) {
-                    networkID = networkDB.getRemappedNodes().remove(any.get());
-                    TeckleLog.debug("Found a remapped network id for " + pos.toString() + " mapped id to " + networkID);
-                }
-
-                IWorldNetwork network = WorldNetworkDatabase.getNetworkDB(dimID).get(networkID);
-                for (NodeContainer container : network.getNodeContainersAtPosition(pos)) {
-                    if (container.getFacing() == null && container.getNetworkTile() instanceof NetworkTileTransposer) {
-                        setNetworkTile((NetworkTileTransposer) container.getNetworkTile());
-                        break;
-                    }
-                }
-            }
-            validate();
-        }
-    }
-
-    public List<EntityItem> getItemsInBlockPos(BlockPos pos) {
-        return world.getEntitiesWithinAABB(EntityItem.class, new AxisAlignedBB(pos.getX() - 0.5, pos.getY() - 0.5, pos.getZ() - 0.5, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
-    }
-
-    @Override
-    public <T> T getCapability(@Nonnull Capability<T> capability, @Nullable EnumFacing facing) {
-        if (capability == CapabilityWorldNetworkTile.NETWORK_TILE_CAPABILITY)
-            return (T) getNetworkTile();
-        return super.getCapability(capability, facing);
-    }
-
-    @Override
-    public boolean hasCapability(@Nonnull Capability<?> capability, @Nullable EnumFacing facing) {
-        return capability == CapabilityWorldNetworkTile.NETWORK_TILE_CAPABILITY || super.hasCapability(capability, facing);
+    public List<ItemEntity> getItemsInBlockPos(BlockPos pos) {
+        return level.getEntitiesOfClass(ItemEntity.class, new AABB(pos));
     }
 
     public boolean isPowered() {
-        return world.getBlockState(pos).getValue(BlockTransposer.TRIGGERED);
+        return getBlockState().getValue(BlockStateProperties.TRIGGERED);
     }
 
-    protected NetworkTileTransposer getNetworkTile() {
-        return networkTile;
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        super.preRemoveSideEffects(pos, state);
+        removePoolEntry(getBufferData());
     }
 
-    protected void setNetworkTile(NetworkTileTransposer networkTile) {
-        this.networkTile = networkTile;
+    @Override
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        this.bufferID = input.read("buffer", UUIDUtil.CODEC).orElse(this.bufferID);
     }
 
+    @Override
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        if (bufferID != null)
+            output.store("buffer", UUIDUtil.CODEC, bufferID);
+    }
 }

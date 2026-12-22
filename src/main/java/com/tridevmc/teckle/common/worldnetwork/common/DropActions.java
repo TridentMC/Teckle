@@ -16,47 +16,27 @@
 
 package com.tridevmc.teckle.common.worldnetwork.common;
 
-import com.tridevmc.teckle.common.TeckleLog;
-import net.minecraft.entity.item.EntityItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.Tuple;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
 import java.util.HashMap;
 
 public class DropActions {
     public static final HashMap<String, IDropAction> ACTIONS = new HashMap<>();
-
-    public static Tuple<String, IDropAction> ITEMSTACK = new Tuple<>("itemstack", traveller -> {
-        try {
-            World world = traveller.network.getWorld();
-            BlockPos nodePos = traveller.currentNode.getPosition();
-            if (traveller.data.hasKey("stack")) {
-                ItemStack stackFromTag = new ItemStack(traveller.data.getCompoundTag("stack"));
-                if (!stackFromTag.isEmpty()) {
-                    world.spawnEntity(new EntityItem(world, nodePos.getX(), nodePos.getY(),
-                            nodePos.getZ(), stackFromTag));
-                }
-                traveller.data.removeTag("stack");
-            }
-        } catch (NullPointerException npe) {
-            boolean bool = traveller == null;
-            String debugInfo = "traveller " + (bool ? "null" : traveller.toString());
-            bool = bool || traveller.network == null;
-            debugInfo += " network " + (bool ? "null" : traveller.network.toString());
-            bool = bool || traveller.network.getWorld() == null;
-            debugInfo += " world " + (bool ? "null" : traveller.network.getWorld().toString());
-            TeckleLog.error("****************Caught exception when dropping itemstack*******");
-            TeckleLog.error("Caught NPE in DropActions!, {}", traveller);
-            TeckleLog.error("Exception follows, {}", npe);
-            TeckleLog.error("Here's some useful debug info, {}", debugInfo);
-            TeckleLog.error("***************************************************************");
+    public static final String ITEMSTACK_ID = "itemstack";
+    public static final IDropAction ITEMSTACK = traveller -> {
+        Level level = traveller.network.getLevel();
+        BlockPos nodePos = traveller.currentNode.getPosition();
+        ItemStack stack = traveller.getStack();
+        if (!stack.isEmpty()) {
+            level.addFreshEntity(new ItemEntity(level, nodePos.getX(), nodePos.getY(), nodePos.getZ(), stack));
         }
-    });
+        traveller.setStack(ItemStack.EMPTY);
+    };
 
     static {
-        ACTIONS.put(ITEMSTACK.getFirst(), ITEMSTACK.getSecond());
+        ACTIONS.put(ITEMSTACK_ID, ITEMSTACK);
     }
-
 }

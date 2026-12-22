@@ -16,48 +16,28 @@
 
 package com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode;
 
+import com.tridevmc.teckle.common.helper.ItemHandlers;
 import com.tridevmc.teckle.common.tile.inv.AdvancedItemStackHandler;
-import com.tridevmc.teckle.common.tile.inv.ItemStream;
 import com.tridevmc.teckle.common.tile.inv.SlotData;
 import com.tridevmc.teckle.common.tile.sortingmachine.NetworkTileSortingMachineBase;
 import com.tridevmc.teckle.common.tile.sortingmachine.TileSortingMachine;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode.PullMode;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
-import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
-import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
-import net.minecraft.item.EnumDyeColor;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagInt;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraftforge.items.IItemHandler;
-import org.apache.commons.lang3.tuple.Triple;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
-/**
- * Full match sort mode without a slider, will accept only if all items in a given compartment are available.
- */
 public class SortModeFullMatch extends SortModeFullMatchBase {
 
-    public int coolDown = 5;
-
     public SortModeFullMatch() {
-        super(2, "sortmode.fullmatch", SortModeType.COMPARTMENT);
+        super(COMPARTMENT_FULL_MATCH, "sortmode.fullmatch", SortModeType.COMPARTMENT);
         selectorPosition = -1;
-    }
-
-    public SortModeFullMatch(int id, String unlocalizedName, SortModeType type) {
-        super(id, unlocalizedName, type);
     }
 
     @Override
@@ -69,61 +49,52 @@ public class SortModeFullMatch extends SortModeFullMatchBase {
             return false;
 
         List<SlotData> stacksToPush = sortingMachine.getStacksToPush(true);
-        AdvancedItemStackHandler buffer = sortingMachine.bufferData.getHandler();
+        AdvancedItemStackHandler buffer = sortingMachine.getBufferData().getHandler();
+
         if (selectorPosition != -1) {
-            genStacksToSatisfy(sortingMachine.bufferData.getHandler(), sortingMachine.getCompartmentHandlers());
+            genStacksToSatisfy(buffer, sortingMachine.getCompartmentHandlers());
         }
 
         if (stacksLeftToSatisfy.isEmpty()) {
             int selectedCompartment = -1;
-            Map<ItemStack, List<SlotData>> matchingDataBySlot = new HashMap<>();
-            for (int compartment = 0; compartment < 8; compartment++) {
-                IItemHandler compartmentHandler = sortingMachine.getCompartmentHandlers().get(compartment);
-                if (ItemStream.createItemStream(compartmentHandler).allMatch(ItemStack::isEmpty))
-                    continue;
-                boolean failedChecks = false;
-                for (int slot = 0; slot < compartmentHandler.getSlots(); slot++) {
-                    ItemStack stackInSlot = compartmentHandler.getStackInSlot(slot);
-                    if (stackInSlot.isEmpty())
-                        continue;
+            Map<ItemStack, List<SlotData>> matchingDataBySlot = new LinkedHashMap<>();
 
-                    List<SlotData> matchingData = stacksToPush.stream().filter(slotData -> slotData.isItemEqual(stackInSlot)).collect(Collectors.toList());
-                    int totalMatchingCount = matchingData.stream().mapToInt(SlotData::getCount).sum();
-                    if (totalMatchingCount < stackInSlot.getCount()) {
-                        failedChecks = true;
-                        matchingDataBySlot = new HashMap<>();
-                        break;
-                    } else {
-                        matchingDataBySlot.put(stackInSlot.copy(), matchingData);
+            for (int compartment = 0; compartment < 8 && selectedCompartment == -1; compartment++) {
+                List<ItemStack> required = getRequiredTotals(sortingMachine.getCompartmentHandlers().get(compartment));
+                if (required.isEmpty())
+                    continue;
+
+                matchingDataBySlot.clear();
+                for (ItemStack requiredStack : required) {
+                    List<SlotData> matchingData = stacksToPush.stream().filter(slotData -> slotData.isItemEqual(requiredStack)).collect(Collectors.toList());
+                    if (matchingData.stream().mapToInt(SlotData::getCount).sum() >= requiredStack.getCount()) {
+                        matchingDataBySlot.put(requiredStack, matchingData);
                     }
                 }
-                if (!failedChecks) {
+
+                if (matchingDataBySlot.size() == required.size()) {
                     selectedCompartment = compartment;
-                    break;
                 }
             }
 
             if (selectedCompartment != -1) {
-                selectorPosition = selectedCompartment;
-                AdvancedItemStackHandler bufferCopy = sortingMachine.bufferData.getHandler().copy();
+                AdvancedItemStackHandler bufferCopy = buffer.copy();
                 boolean canFit = matchingDataBySlot.keySet().stream().allMatch(s -> bufferCopy.insertItem(s, false).isEmpty());
+
                 // Odds are this won't ever happen but this is just in case we can't fit all the items into the buffer to be pushed.
                 if (!canFit) {
                     selectorPosition = -1;
                     return false;
                 }
+
                 // Inserts all the matching items into the buffer.
                 for (Map.Entry<ItemStack, List<SlotData>> itemStackListEntry : matchingDataBySlot.entrySet()) {
                     ItemStack stack = itemStackListEntry.getKey();
-                    List<SlotData> matchingSlots = itemStackListEntry.getValue();
-
-                    while (stack.getCount() > 0) {
-                        for (SlotData matchingSlot : matchingSlots) {
-                            ItemStack extractedStack = matchingSlot.extract(stack.getCount(), false);
+                    for (SlotData matchingSlot : itemStackListEntry.getValue()) {
+                        ItemStack extractedStack;
+                        while (!stack.isEmpty() && !(extractedStack = matchingSlot.extract(stack.getCount(), false)).isEmpty()) {
                             stack.shrink(extractedStack.getCount());
                             buffer.insertItem(extractedStack, false);
-                            if (stack.isEmpty())
-                                break;
                         }
                     }
                 }
@@ -131,42 +102,46 @@ public class SortModeFullMatch extends SortModeFullMatchBase {
             selectorPosition = selectedCompartment;
         } else {
             // Gather information to shove in the buffer, as well as confirm that it will all fit.
-            Map<SlotData, ItemStack> slotsToExtract = Maps.newHashMap();
-            if (gatherRequiredStacks(sortingMachine, stacksToPush, slotsToExtract)) return false;
+            if (gatherRequiredStacks(sortingMachine, stacksToPush)) return false;
         }
+
         if (selectorPosition != -1) {
-            genStacksToSatisfy(sortingMachine.bufferData.getHandler(), sortingMachine.getCompartmentHandlers());
+            genStacksToSatisfy(buffer, sortingMachine.getCompartmentHandlers());
         }
         if (stacksLeftToSatisfy.isEmpty()) {
             sortingMachine.getPullMode().pause();
             return true;
         }
+
         return false;
     }
 
     /**
-     * Check if the traveller can enter the machine.
-     *
-     * @param sortingMachine the sorting machine.
-     * @param traveller
-     * @param from
-     * @return
+     * @return the total amount of each item the compartment asks for.
      */
+    private List<ItemStack> getRequiredTotals(ResourceHandler<ItemResource> compartment) {
+        List<ItemStack> totals = new ArrayList<>();
+        for (ItemStack stack : getCompartmentStacks(compartment)) {
+            totals.stream().filter(total -> ItemHandlers.isItemEqual(total, stack)).findFirst()
+                    .ifPresentOrElse(total -> total.grow(stack.getCount()), () -> totals.add(stack));
+        }
+        return totals;
+    }
+
     @Override
-    public boolean canAcceptTraveller(NetworkTileSortingMachineBase sortingMachine, WorldNetworkTraveller traveller, EnumFacing from) {
-        if (!traveller.data.hasKey("stack")) {
+    public boolean canAcceptTraveller(NetworkTileSortingMachineBase sortingMachine, WorldNetworkTraveller traveller, Direction from) {
+        ItemStack travellerStack = traveller.getStack();
+        if (travellerStack.isEmpty()) {
             return false;
         }
-
-        ItemStack travellerStack = new ItemStack(traveller.data.getCompoundTag("stack"));
+        List<ResourceHandler<ItemResource>> compartments = sortingMachine.getCompartmentHandlers();
 
         // choose the compartment...
         if (selectorPosition == -1) {
-            for (int compartment = 0; compartment < sortingMachine.getCompartmentHandlers().size(); compartment++) {
-                IItemHandler compartmentHandler = sortingMachine.getCompartmentHandlers().get(compartment);
-                Stream<ItemStack> compartmentStream = ItemStream.createItemStream(compartmentHandler);
-                Optional<ItemStack> matchingStack = compartmentStream.filter(s -> s.isItemEqual(travellerStack) && travellerStack.getCount() >= s.getCount()).findFirst();
-                if (matchingStack.isPresent()) {
+            for (int compartment = 0; compartment < compartments.size(); compartment++) {
+                boolean matches = getCompartmentStacks(compartments.get(compartment)).stream()
+                        .anyMatch(s -> ItemHandlers.isItemEqual(s, travellerStack) && travellerStack.getCount() >= s.getCount());
+                if (matches) {
                     selectorPosition = compartment;
                     break;
                 }
@@ -178,141 +153,48 @@ public class SortModeFullMatch extends SortModeFullMatchBase {
 
         List<ItemStack> stacksToSatisfy = stacksLeftToSatisfy.stream().map(ItemStack::copy).collect(Collectors.toList());
         if (stacksToSatisfy.isEmpty()) {
-            for (int i = 0; i < sortingMachine.getCompartmentHandlers().size(); i++) {
-                stacksToSatisfy = ItemStream.createItemStream(sortingMachine.getCompartmentHandlers().get(i)).filter(s -> !s.isEmpty()).map(ItemStack::copy).collect(Collectors.toList());
-                Optional<ItemStack> matchingStack = stacksToSatisfy.stream().filter(stack -> stack.isItemEqual(travellerStack)).findFirst();
-
-                if (matchingStack.isPresent()) {
+            for (ResourceHandler<ItemResource> compartment : compartments) {
+                stacksToSatisfy = getCompartmentStacks(compartment);
+                if (stacksToSatisfy.stream().anyMatch(stack -> ItemHandlers.isItemEqual(stack, travellerStack)))
                     break;
-                }
             }
 
-            AdvancedItemStackHandler buffer = sortingMachine.getBuffer();
-            if (!buffer.stream().allMatch(ItemStack::isEmpty)) {
-                for (int i = 0; i < buffer.getStacks().size(); i++) {
-                    if (buffer.getStackInSlot(i).isEmpty())
-                        continue;
-
-                    ItemStack clonedBufferStack = buffer.getStackInSlot(i).copy();
-                    for (ItemStack stackToSatisfy : stacksToSatisfy) {
-                        if (stackToSatisfy.isEmpty())
-                            continue;
-
-                        if (stackToSatisfy.isItemEqual(clonedBufferStack)) {
-                            if (stackToSatisfy.getCount() >= clonedBufferStack.getCount()) {
-                                stackToSatisfy.shrink(clonedBufferStack.getCount());
-                                clonedBufferStack.shrink(clonedBufferStack.getCount());
-                            } else {
-                                clonedBufferStack.shrink(stackToSatisfy.getCount());
-                                stackToSatisfy.shrink(stackToSatisfy.getCount());
-                            }
-                        }
-
-                        if (clonedBufferStack.isEmpty())
-                            break;
-                    }
-                }
-                stacksToSatisfy.removeIf(ItemStack::isEmpty);
-            }
+            removeSatisfied(stacksToSatisfy, sortingMachine.getBuffer());
         }
-        Optional<ItemStack> matchingStack = stacksToSatisfy.stream().filter(stack -> stack.isItemEqual(travellerStack)).findFirst();
 
-        if (matchingStack.isPresent()) {
+        if (stacksToSatisfy.stream().anyMatch(stack -> ItemHandlers.isItemEqual(stack, travellerStack))) {
             return sortingMachine.getBuffer().canInsertItem(travellerStack);
-        } else if (!sortingMachine.getDefaultRoute().isBlocked()) {
-            WorldNetworkTraveller travellerCopy = traveller.clone();
-
-            if (!sortingMachine.getDefaultRoute().isBlocked()) {
-                if (sortingMachine.getDefaultRoute().isColoured()) {
-                    travellerCopy.data.setInteger("colour", sortingMachine.getDefaultRoute().getColour().getMetadata());
-                } else {
-                    travellerCopy.data.removeTag("colour");
-                }
-            }
-
-            BlockPos insertInto = sortingMachine.getPos().offset(sortingMachine.getOutputTile().getOutputFace());
-            ImmutableMap<String, NBTBase> collect = ImmutableMap.copyOf(travellerCopy.data.getKeySet().stream().collect(Collectors.toMap(o -> o, o -> travellerCopy.data.getTag(o))));
-            ItemStack result = sortingMachine.getNetworkAssistant(ItemStack.class).insertData((WorldNetworkEntryPoint) sortingMachine.getOutputTile().getNode(),
-                    insertInto, travellerStack, collect, false, true);
-
-            return result.isEmpty();
         }
 
-        return false;
+        return canDefaultRoute(sortingMachine, traveller, travellerStack, false);
     }
 
-    /**
-     * Accept the given traveller if the machine is set to inline mode.
-     *
-     * @param sortingMachine
-     * @param traveller      the traveller to accept.
-     * @param from           the side the traveller is to be injected into.
-     * @return true if the entire traveller is accepted, false otherwise.
-     */
     @Override
-    public ItemStack acceptTraveller(NetworkTileSortingMachineBase sortingMachine, WorldNetworkTraveller traveller, EnumFacing from) {
-        if (!traveller.data.hasKey("stack")) {
+    public ItemStack acceptTraveller(NetworkTileSortingMachineBase sortingMachine, WorldNetworkTraveller traveller, Direction from) {
+        ItemStack travellerStack = traveller.getStack();
+        if (travellerStack.isEmpty()) {
             return null;
         }
-
-        ItemStack travellerStack = new ItemStack(traveller.data.getCompoundTag("stack"));
 
         if (stacksLeftToSatisfy.isEmpty()) {
             sortingMachine.getPullMode().pause();
 
-            for (int i = 0; i < sortingMachine.getCompartmentHandlers().size(); i++) {
-                stacksLeftToSatisfy = ItemStream.createItemStream(sortingMachine.getCompartmentHandlers().get(i)).filter(s -> !s.isEmpty()).map(ItemStack::copy).collect(Collectors.toList());
-                Optional<ItemStack> matchingStack = stacksLeftToSatisfy.stream().filter(stack -> stack.isItemEqual(travellerStack)).findFirst();
-
-                if (matchingStack.isPresent()) {
+            List<ResourceHandler<ItemResource>> compartments = sortingMachine.getCompartmentHandlers();
+            for (int i = 0; i < compartments.size(); i++) {
+                List<ItemStack> stacks = getCompartmentStacks(compartments.get(i));
+                if (stacks.stream().anyMatch(stack -> ItemHandlers.isItemEqual(stack, travellerStack))) {
                     selectorPosition = i;
+                    stacksLeftToSatisfy = stacks;
                     break;
                 }
             }
 
-            AdvancedItemStackHandler buffer = sortingMachine.getBuffer();
-            if (!buffer.stream().allMatch(ItemStack::isEmpty)) {
-                for (int i = 0; i < buffer.getStacks().size(); i++) {
-                    if (buffer.getStackInSlot(i).isEmpty())
-                        continue;
-
-                    ItemStack clonedBufferStack = buffer.getStackInSlot(i).copy();
-                    for (ItemStack stackToSatisfy : stacksLeftToSatisfy) {
-                        if (stackToSatisfy.isEmpty())
-                            continue;
-
-                        if (stackToSatisfy.isItemEqual(clonedBufferStack)) {
-                            if (stackToSatisfy.getCount() >= clonedBufferStack.getCount()) {
-                                stackToSatisfy.shrink(clonedBufferStack.getCount());
-                                clonedBufferStack.shrink(clonedBufferStack.getCount());
-                            } else {
-                                clonedBufferStack.shrink(stackToSatisfy.getCount());
-                                stackToSatisfy.shrink(stackToSatisfy.getCount());
-                            }
-                        }
-
-                        if (clonedBufferStack.isEmpty())
-                            break;
-                    }
-                }
-                stacksLeftToSatisfy.removeIf(ItemStack::isEmpty);
-            }
+            removeSatisfied(stacksLeftToSatisfy, sortingMachine.getBuffer());
         }
-        Optional<ItemStack> matchingStack = stacksLeftToSatisfy.stream().filter(stack -> stack.isItemEqual(travellerStack)).findFirst();
-        ItemStack remainder = handleAcceptedTraveller(sortingMachine, traveller, travellerStack, matchingStack);
-        return remainder;
-    }
 
-
-    /**
-     * Get the position of the selector, if no selector is used in this mode return -1.
-     *
-     * @param sortingMachine the sorting machine.
-     * @return the selector position, a value between -1 and 7 (inclusive)
-     */
-    @Override
-    public int selectorPosition(TileSortingMachine sortingMachine) {
-        return selectorPosition;
+        Optional<ItemStack> matchingStack = stacksLeftToSatisfy.stream()
+                .filter(stack -> ItemHandlers.isItemEqual(stack, travellerStack)).findFirst();
+        return handleAcceptedTraveller(sortingMachine, traveller, travellerStack, matchingStack);
     }
 
     @Override
@@ -321,12 +203,13 @@ public class SortModeFullMatch extends SortModeFullMatchBase {
             coolDown--;
             return;
         }
-
         coolDown = 5;
+
         if (!sortingMachine.getPullMode().isPaused()) {
             return;
         } else if (selectorPosition < 0) {
             sortingMachine.getPullMode().unpause();
+            return;
         }
 
         List<SlotData> stacksToPush = sortingMachine.getStacksToPush(false);
@@ -335,62 +218,26 @@ public class SortModeFullMatch extends SortModeFullMatchBase {
             return;
         }
 
-        IItemHandler pushStackHandler = sortingMachine.getStacksToPush(false).get(0).itemHandler;
-        if (pushStackHandler != sortingMachine.bufferData.getHandler()) {
+        ResourceHandler<ItemResource> pushStackHandler = stacksToPush.get(0).itemHandler;
+        if (pushStackHandler != sortingMachine.getBufferData().getHandler()) {
             return;
         }
 
-        IItemHandler compartmentHandler = sortingMachine.getCompartmentHandlers().get(selectorPosition);
-        EnumDyeColor compartmentColour = sortingMachine.colours[selectorPosition];
-        Triple<ItemStack, SlotData, ItemStack> selectedData = selectCompartmentSlot(sortingMachine, compartmentHandler, pushStackHandler);
-        ItemStack selectedStack = selectedData.getLeft();
-        SlotData selectedStackInSlot = selectedData.getMiddle();
-        ItemStack selectedCompartmentStack = selectedData.getRight();
+        ResourceHandler<ItemResource> compartmentHandler = sortingMachine.getCompartmentHandlers().get(selectorPosition);
+        DyeColor compartmentColour = sortingMachine.colours[selectorPosition];
 
-        if (selectedStack.isEmpty())
+        Selection selection = selectCompartmentSlot(sortingMachine, compartmentHandler, pushStackHandler);
+        if (selection == null)
             return;
 
-        sortingMachine.addToNetwork(selectedStackInSlot.itemHandler, selectedStackInSlot.slot, selectedStack.getCount(),
-                compartmentColour != null ? ImmutableMap.of("colour", new NBTTagInt(compartmentColour.getMetadata())) : ImmutableMap.of());
+        sortingMachine.addToNetwork(selection.slot().itemHandler, selection.slot().slot, selection.count(),
+                compartmentColour != null ? Map.of("colour", IntTag.valueOf(compartmentColour.getId())) : Map.of());
 
-        Stream<ItemStack> bufferStream = ItemStream.createItemStream(pushStackHandler);
         // If the buffer has been emptied move the selector.
-        if (bufferStream.allMatch(ItemStack::isEmpty)) {
+        if (ItemHandlers.stream(pushStackHandler).allMatch(ItemStack::isEmpty)) {
             compartmentSlot = 0;
             selectorPosition = -1;
             sortingMachine.getPullMode().unpause();
-        }
-    }
-
-    @Override
-    public NBTBase serializeNBT() {
-        NBTTagCompound tagCompound = new NBTTagCompound();
-
-        tagCompound.setInteger("selectorPosition", selectorPosition);
-        tagCompound.setInteger("compartmentSlot", compartmentSlot);
-        tagCompound.setInteger("cooldown", coolDown);
-        tagCompound.setInteger("stacksLeftToSatisfy", stacksLeftToSatisfy.size());
-        for (int i = 0; i < stacksLeftToSatisfy.size(); i++) {
-            tagCompound.setTag("stacksLeftToSatisfy" + i, stacksLeftToSatisfy.get(i).serializeNBT());
-        }
-
-        return new NBTTagCompound();
-    }
-
-    @Override
-    public void deserializeNBT(NBTBase nbt) {
-        if (!(nbt instanceof NBTTagCompound))
-            return;
-
-        NBTTagCompound tagCompound = (NBTTagCompound) nbt;
-        selectorPosition = tagCompound.getInteger("selectorPosition");
-        compartmentSlot = tagCompound.getInteger("compartmentSlot");
-        coolDown = tagCompound.getInteger("cooldown");
-
-        int stacksLeftToSatisfySize = tagCompound.getInteger("stacksLeftToSatisfy");
-        stacksLeftToSatisfy = Lists.newArrayListWithExpectedSize(stacksLeftToSatisfySize);
-        for (int i = 0; i < stacksLeftToSatisfySize; i++) {
-            stacksLeftToSatisfy.set(i, new ItemStack(tagCompound.getCompoundTag("stacksLeftToSatisfy" + i)));
         }
     }
 }

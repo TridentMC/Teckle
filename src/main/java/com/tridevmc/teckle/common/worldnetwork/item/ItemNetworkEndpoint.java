@@ -17,72 +17,44 @@
 package com.tridevmc.teckle.common.worldnetwork.item;
 
 import com.tridevmc.teckle.api.IWorldNetwork;
+import com.tridevmc.teckle.common.helper.ItemHandlers;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEndpoint;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraftforge.items.CapabilityItemHandler;
-import net.minecraftforge.items.IItemHandler;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 public class ItemNetworkEndpoint extends WorldNetworkEndpoint {
 
-    public ItemNetworkEndpoint(IWorldNetwork network, BlockPos pos, EnumFacing capabilityFace) {
+    public ItemNetworkEndpoint(IWorldNetwork network, BlockPos pos, Direction capabilityFace) {
         super(network, pos, capabilityFace);
     }
 
     @Override
-    public boolean inject(WorldNetworkTraveller traveller, EnumFacing from) {
-        TileEntity endPointTile = getNetwork().getWorld().getTileEntity(getPosition());
+    public boolean inject(WorldNetworkTraveller traveller, Direction from) {
+        ResourceHandler<ItemResource> itemHandler = ItemHandlers.get(getNetwork().getLevel(), getPosition(), from);
+        if (itemHandler == null)
+            return false;
 
-        if (endPointTile != null) {
-            if (endPointTile.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, from)) {
-                IItemHandler itemHandler = endPointTile.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, from);
-
-                ItemStack dataStack = new ItemStack(traveller.data.getCompoundTag("stack")).copy();
-                for (int slot = 0; slot < itemHandler.getSlots(); slot++) {
-                    dataStack = itemHandler.insertItem(slot, dataStack, false);
-
-                    if (dataStack.isEmpty())
-                        break;
-                }
-
-                if (!dataStack.isEmpty())
-                    traveller.data.setTag("stack", dataStack.writeToNBT(new NBTTagCompound()));
-
-                return dataStack.isEmpty();
-            }
-        }
-
-        return false;
+        ItemStack remaining = ItemHandlers.insert(itemHandler, traveller.getStack(), false);
+        if (!remaining.isEmpty())
+            traveller.setStack(remaining);
+        return remaining.isEmpty();
     }
 
-    private boolean canInject(WorldNetworkTraveller traveller, EnumFacing from) {
-        TileEntity endPointTile = getNetwork().getWorld().getTileEntity(getPosition());
+    private boolean canInject(WorldNetworkTraveller traveller, Direction from) {
+        ResourceHandler<ItemResource> itemHandler = ItemHandlers.get(getNetwork().getLevel(), getPosition(), from);
+        if (itemHandler == null)
+            return false;
 
-        if (endPointTile != null) {
-            if (endPointTile.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, from)) {
-                IItemHandler itemHandler = endPointTile.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, from);
-
-                ItemStack dataStack = new ItemStack(traveller.data.getCompoundTag("stack"));
-                ItemStack initialStack = dataStack.copy();
-                for (int slot = 0; slot < itemHandler.getSlots(); slot++) {
-                    dataStack = itemHandler.insertItem(slot, dataStack, true);
-
-                    if (dataStack.isEmpty() || dataStack.getCount() != initialStack.getCount())
-                        return true;
-                }
-            }
-        }
-
-        return false;
+        ItemStack stack = traveller.getStack();
+        return ItemHandlers.insert(itemHandler, stack, true).getCount() != stack.getCount();
     }
 
     @Override
-    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, EnumFacing from) {
+    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, Direction from) {
         return super.canAcceptTraveller(traveller, from) && canInject(traveller, from);
     }
-
 }

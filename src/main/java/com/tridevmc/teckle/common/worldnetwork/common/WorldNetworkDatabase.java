@@ -16,274 +16,186 @@
 
 package com.tridevmc.teckle.common.worldnetwork.common;
 
+import com.mojang.serialization.Codec;
 import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.TeckleMod;
 import com.tridevmc.teckle.common.worldnetwork.common.node.NodeContainer;
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ITickable;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraft.world.storage.WorldSavedData;
-import net.minecraftforge.common.DimensionManager;
-import net.minecraftforge.event.world.WorldEvent;
-import net.minecraftforge.fml.common.eventhandler.EventPriority;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.TickEvent;
-import org.apache.commons.lang3.tuple.ImmutablePair;
-import org.apache.commons.lang3.tuple.Pair;
+import com.tridevmc.teckle.common.worldnetwork.common.node.PositionData;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
-import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import java.util.*;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 
 /**
- * Stores and serializes worldnetworks and their data.
+ * Stores all of the networks in a level, and saves them with it.
  */
-public class WorldNetworkDatabase extends WorldSavedData {
+public class WorldNetworkDatabase extends SavedData {
 
-    private static final String NAME = "tecklenetworks";
-    private static HashMap<Integer, WorldNetworkDatabase> DIMENSION_DATABASES = Maps.newHashMap();
+    private static final Codec<WorldNetworkDatabase> CODEC = CompoundTag.CODEC.xmap(WorldNetworkDatabase::new, WorldNetworkDatabase::save);
+    private static final SavedDataType<WorldNetworkDatabase> TYPE = new SavedDataType<>(
+            Identifier.fromNamespaceAndPath("teckle", "networks"), WorldNetworkDatabase::new, CODEC,
+            DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
 
-    private HashMap<UUID, IWorldNetwork> networks = Maps.newHashMap();
-    private HashMap<Pair<BlockPos, EnumFacing>, UUID> remappedNodes = Maps.newHashMap();
-
-    private World world;
+    private final Map<UUID, IWorldNetwork> networks = new HashMap<>();
+    private final Map<NodeKey, UUID> remappedNodes = new HashMap<>();
+    private final Map<BlockPos, PositionData> positions = new HashMap<>();
+    private CompoundTag savedData;
+    private ServerLevel level;
     private int cooldownTime = TeckleMod.CONFIG.databaseCleaningCooldown;
     private boolean disabled = false;
 
-    public WorldNetworkDatabase(World world) {
-        super(NAME);
-        this.world = world;
+    private WorldNetworkDatabase() {
     }
 
-    public WorldNetworkDatabase() {
-        super(NAME);
+    private WorldNetworkDatabase(CompoundTag savedData) {
+        this.savedData = savedData;
     }
 
-    public WorldNetworkDatabase(String name) {
-        super(name);
-    }
-
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onWorldLoad(WorldEvent.Load e) {
-        if (e.getWorld().isRemote)
-            return;
-
-        if (!DIMENSION_DATABASES.containsKey(e.getWorld().provider.getDimension())) {
-            DIMENSION_DATABASES.put(e.getWorld().provider.getDimension(), new WorldNetworkDatabase(e.getWorld()));
-            getSavedDatabase(e.getWorld());
+    public static WorldNetworkDatabase getNetworkDB(ServerLevel level) {
+        WorldNetworkDatabase database = level.getDataStorage().computeIfAbsent(TYPE);
+        if (database.level == null) {
+            // The level has to be set first, loading networks looks up the database again.
+            database.level = level;
+            database.load();
         }
+        return database;
     }
 
     @SubscribeEvent
-    public static void onWorldUnload(WorldEvent.Unload e) {
-        if (DIMENSION_DATABASES.containsKey(e.getWorld().provider.getDimension())) {
-            DIMENSION_DATABASES.remove(e.getWorld().provider.getDimension());
-        }
+    public static void onLevelTick(LevelTickEvent.Post e) {
+        if (e.getLevel() instanceof ServerLevel level)
+            getNetworkDB(level).tick();
     }
 
     @SubscribeEvent
-    public static void onTickEvent(TickEvent.WorldTickEvent e) {
-        if (e.phase.equals(TickEvent.Phase.START) || e.side.isClient())
-            return;
-
-        getNetworkDB(e.world).onTick(e);
+    public static void onServerStopped(ServerStoppedEvent e) {
+        WorldNetworkTraveller.roundRobinMap.clear();
     }
 
     /**
-     * Register a worldnetwork with the appropriate database.
+     * Register a WorldNetwork with a WorldNetwork database, should be done when any new network is created.
      *
      * @param network the network to register.
      */
     public static void registerWorldNetwork(IWorldNetwork network) {
-        if (!DIMENSION_DATABASES.containsKey(network.getWorld().provider.getDimension())) {
-            DIMENSION_DATABASES.put(network.getWorld().provider.getDimension(), new WorldNetworkDatabase(network.getWorld()));
-            getSavedDatabase(network.getWorld());
-        }
-        WorldNetworkDatabase networkDB = getNetworkDB(network.getWorld());
+        WorldNetworkDatabase networkDB = getNetworkDB(network.getLevel());
         networkDB.networks.put(network.getNetworkID(), network);
-
         TeckleLog.debug("Registered new network, total is now {}", networkDB.networks.size());
     }
 
-    /**
-     * Get the worldnetworkdatabase for the given dimension id.
-     *
-     * @param world the world to get for.
-     * @return the database retrieved.
-     */
-    public static WorldNetworkDatabase getNetworkDB(@Nonnull World world) {
-        return getNetworkDB(world.provider.getDimension());
-    }
-
-    /**
-     * Get the worldnetworkdatabase for the given dimension id.
-     *
-     * @param dim the dimension id of the database to retrieve.
-     * @return the database retrieved.
-     */
-    public static WorldNetworkDatabase getNetworkDB(Integer dim) {
-        if (!DIMENSION_DATABASES.containsKey(dim)) {
-            DIMENSION_DATABASES.put(dim, new WorldNetworkDatabase(DimensionManager.getWorld(dim)));
-            getSavedDatabase(DimensionManager.getWorld(dim));
-        }
-        return DIMENSION_DATABASES.get(dim);
-    }
-
-    /**
-     * Generate or load a worldnetworkdatabase for the given world.
-     *
-     * @param world the world to get for.
-     * @return the database retrieved.
-     */
-    private static WorldNetworkDatabase getSavedDatabase(@Nonnull World world) {
-        WorldNetworkDatabase data = (WorldNetworkDatabase) world.getPerWorldStorage().getOrLoadData(WorldNetworkDatabase.class, "tecklenetworks");
-        if (data == null) {
-            data = WorldNetworkDatabase.getNetworkDB(world);
-            world.getPerWorldStorage().setData("tecklenetworks", data);
-        }
-
+    public PositionData getPositionData(BlockPos pos) {
+        PositionData data = positions.computeIfAbsent(pos.immutable(), PositionData::new);
+        // Clear stray data.
+        data.retainNetworks(this::isNetworkPresent);
         return data;
     }
 
-    private NBTTagCompound saveDatabase(NBTTagCompound databaseCompound) {
-        cleanAndUpdate(getWorld(), true, false);
-        databaseCompound.setInteger("world", world.provider.getDimension());
-        databaseCompound.setInteger("nCount", networks.size());
-        List<IWorldNetwork> iWorldNetworks = networks.values().stream().collect(Collectors.toList());
-        for (int i = 0; i < iWorldNetworks.size(); i++) {
-            databaseCompound.setTag("n" + i, iWorldNetworks.get(i).serializeNBT());
-        }
-
-        databaseCompound.setInteger("rnCount", remappedNodes.size());
-        List<Map.Entry<Pair<BlockPos, EnumFacing>, UUID>> remappedNodes = this.remappedNodes.entrySet().stream().collect(Collectors.toList());
-        for (int i = 0; i < remappedNodes.size(); i++) {
-            EnumFacing nodeFace = remappedNodes.get(i).getKey().getRight();
-            databaseCompound.setLong("rNBP" + i, remappedNodes.get(i).getKey().getLeft().toLong());
-            databaseCompound.setInteger("rNF" + i, nodeFace != null ? nodeFace.getIndex() : -1);
-            databaseCompound.setUniqueId("rNN" + i, remappedNodes.get(i).getValue());
-        }
-
-        if (!networks.isEmpty())
-            TeckleLog.debug("Serialized networks in {}, total is {}", world.provider.getDimension(), networks.size());
-        return databaseCompound;
-    }
-
-
-    private void loadDatabase(NBTTagCompound compound) {
-        if (world == null) {
-            world = DimensionManager.getWorld(compound.getInteger("world"));
-        }
-
-        WorldNetworkDatabase.DIMENSION_DATABASES.put(world.provider.getDimension(), this);
-
-        for (int i = 0; i < compound.getInteger("nCount"); i++) {
-            WorldNetwork network = new WorldNetwork(world, null, true);
-            network.deserializeNBT(compound.getCompoundTag("n" + i));
-        }
-        TeckleLog.debug("Deserialized networks in {}, total is {}", world.provider.getDimension(), networks.size());
-
-        if (!compound.hasKey("rnCount"))
-            return;
-
-        for (int i = 0; i < compound.getInteger("rnCount"); i++) {
-            BlockPos nodePos = BlockPos.fromLong(compound.getLong("rNBP" + i));
-            int nodeFaceIndex = compound.getInteger("rNF" + i);
-            UUID newNetworkID = compound.getUniqueId("rNN" + i);
-            EnumFacing nodeFace = nodeFaceIndex < 0 ? null : EnumFacing.values()[nodeFaceIndex];
-            remappedNodes.put(new ImmutablePair<>(nodePos, nodeFace), newNetworkID);
-        }
-    }
-
-    /**
-     * Get a worldnetwork with the given id.
-     *
-     * @return the associated worldnetwork, or a new network if one was not already present.
-     */
     public IWorldNetwork get(UUID id) {
-        if (!networks.containsKey(id))
-            networks.put(id, new WorldNetwork(world, id));
-
-        return networks.get(id);
+        IWorldNetwork network = networks.get(id);
+        return network != null ? network : new WorldNetwork(level, id);
     }
 
-    /**
-     * Check if a network with the given id is present in this database.
-     *
-     * @param id the network id.
-     * @return true if present, false otherwise.
-     */
     public boolean isNetworkPresent(UUID id) {
         return networks.containsKey(id);
     }
 
-    private void onTick(TickEvent.WorldTickEvent e) {
-        if (this.disabled)
+    public Map<NodeKey, UUID> getRemappedNodes() {
+        return remappedNodes;
+    }
+
+    private void tick() {
+        if (this.disabled || networks.isEmpty())
             return;
 
         try {
-            if (networks.isEmpty() || !Objects.equals(world, e.world))
-                return;
-            boolean doSearch = this.cooldownTime <= 0;
-            cleanAndUpdate(e.world, doSearch, true);
-
+            setDirty();
             if (this.cooldownTime <= 0) {
+                removeStrayNetworks();
                 this.cooldownTime = TeckleMod.CONFIG.databaseCleaningCooldown;
             } else {
                 this.cooldownTime--;
             }
-        } catch (Exception exception) {
-            TeckleLog.fatal("Caught exception in worldnetwork database, disabling database for this world to prevent a crash.");
-            exception.printStackTrace();
-            this.disable();
+
+            new ArrayList<>(networks.values()).forEach(IWorldNetwork::update);
+        } catch (RuntimeException e) {
+            TeckleLog.error("Caught exception in worldnetwork database, disabling database for this world to prevent a crash.", e);
+            this.disabled = true;
         }
     }
 
-    private void disable() {
-        this.disabled = true;
-    }
-
-    private void cleanAndUpdate(World world, boolean doSearch, boolean update) {
+    private void removeStrayNetworks() {
+        // Networks with unloaded nodes are kept, there's no telling what they're connected to.
         Predicate<IWorldNetwork> isStray = n -> n.getNodePositions().isEmpty()
-                || n.nodeStream().noneMatch(NodeContainer::hasNetworkTile);
-        if (doSearch) {
-            int sizePre = networks.size();
-            networks.values().stream().filter(isStray).forEach(n -> TeckleLog.debug("Removing {}", n));
-            networks.values().removeIf(isStray);
-            if (sizePre != networks.size())
-                TeckleLog.debug("Cleaned networks, initial size: {}, post size: {}, diff: {}", sizePre,
-                        networks.size(), sizePre - networks.size());
+                || n.nodeStream().noneMatch(c -> !c.isLoaded() || c.hasNetworkTile());
+
+        int sizePre = networks.size();
+        networks.values().removeIf(isStray);
+        if (sizePre != networks.size())
+            TeckleLog.debug("Cleaned networks, initial size: {}, post size: {}", sizePre, networks.size());
+    }
+
+    private CompoundTag save() {
+        // Saved data that was never used is written back as it was read.
+        if (level == null)
+            return savedData == null ? new CompoundTag() : savedData;
+
+        CompoundTag compound = new CompoundTag();
+        ListTag networkList = new ListTag();
+        for (IWorldNetwork network : networks.values()) {
+            // Networks with nothing but endpoints in them are of no use to anyone.
+            if (network.getNodePositions().isEmpty())
+                continue;
+            networkList.add(network.save());
         }
-        if (update)
-            Lists.newArrayList(networks.values()).stream().filter(n -> Objects.equals(n.getWorld(), world)).forEach(ITickable::update);
+        compound.put("networks", networkList);
+
+        ListTag remapped = new ListTag();
+        remappedNodes.forEach((key, networkID) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.store("pos", BlockPos.CODEC, key.pos());
+            if (key.face() != null)
+                entry.store("face", Direction.CODEC, key.face());
+            entry.store("network", UUIDUtil.CODEC, networkID);
+            remapped.add(entry);
+        });
+        compound.put("remapped", remapped);
+        return compound;
     }
 
-    @Override
-    public boolean isDirty() {
-        return true;
+    private void load() {
+        if (savedData == null)
+            return;
+
+        ListTag networkList = savedData.getListOrEmpty("networks");
+        for (int i = 0; i < networkList.size(); i++) {
+            WorldNetwork.load(level, networkList.getCompoundOrEmpty(i));
+        }
+        TeckleLog.debug("Deserialized {} networks", networks.size());
+
+        ListTag remapped = savedData.getListOrEmpty("remapped");
+        for (int i = 0; i < remapped.size(); i++) {
+            CompoundTag entry = remapped.getCompoundOrEmpty(i);
+            BlockPos pos = entry.read("pos", BlockPos.CODEC).orElse(BlockPos.ZERO);
+            Direction face = entry.read("face", Direction.CODEC).orElse(null);
+            entry.read("network", UUIDUtil.CODEC).ifPresent(id -> remappedNodes.put(new NodeKey(pos, face), id));
+        }
+        savedData = null;
     }
 
-    public World getWorld() {
-        return world;
+    public record NodeKey(BlockPos pos, @Nullable Direction face) {
     }
-
-    public HashMap<Pair<BlockPos, EnumFacing>, UUID> getRemappedNodes() {
-        return remappedNodes;
-    }
-
-    @Override
-    public void readFromNBT(NBTTagCompound nbt) {
-        loadDatabase(nbt);
-    }
-
-    @Override
-    public NBTTagCompound writeToNBT(NBTTagCompound compound) {
-        return saveDatabase(compound);
-    }
-
 }

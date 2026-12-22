@@ -1,23 +1,14 @@
 package com.tridevmc.teckle.common.worldnetwork;
 
-import net.minecraft.command.CommandBase;
-import net.minecraft.command.CommandException;
-import net.minecraft.command.ICommandSender;
-import net.minecraft.server.MinecraftServer;
+import com.mojang.brigadier.CommandDispatcher;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
 
-public class CommandWorldNetworkStats extends CommandBase {
-    @Override
-    public String getName() {
-        return "tecklenetwork";
-    }
+public class CommandWorldNetworkStats {
 
-    @Override
-    public String getUsage(ICommandSender sender) {
-        return null;
-    }
-
-    @Override
-    public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
-
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("tecklenetwork")
+                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
+                .executes(context -> 0));
     }
 }

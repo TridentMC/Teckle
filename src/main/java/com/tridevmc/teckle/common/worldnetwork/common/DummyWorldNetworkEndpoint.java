@@ -16,17 +16,21 @@
 
 package com.tridevmc.teckle.common.worldnetwork.common;
 
+import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEndpoint;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
+/**
+ * Stands in for the end of a path on the client.
+ */
 public class DummyWorldNetworkEndpoint extends WorldNetworkEndpoint {
-    public DummyWorldNetworkEndpoint(WorldNetwork network, BlockPos position) {
+    public DummyWorldNetworkEndpoint(IWorldNetwork network, BlockPos position) {
         super(network, position, null);
     }
 
     @Override
-    public boolean inject(WorldNetworkTraveller traveller, EnumFacing from) {
+    public boolean inject(WorldNetworkTraveller traveller, Direction from) {
         return false;
     }
 }

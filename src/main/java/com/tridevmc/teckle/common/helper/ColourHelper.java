@@ -1,42 +1,28 @@
 package com.tridevmc.teckle.common.helper;
 
-import net.minecraft.item.EnumDyeColor;
+import net.minecraft.world.item.DyeColor;
 
 import javax.annotation.Nullable;
 
 public class ColourHelper {
 
     /**
-     * Cycle a colour through possible values including null.
+     * Cycles a colour in a forward or reverse direction.
      *
-     * @param colour  the colour to cycle from
-     * @param reverse whether the cycle is reversed
-     * @return the cycled colour.
+     * @param colour  the colour to start from, null is no colour.
+     * @param reverse determines which direction to cycle in.
+     * @return the next colour in the cycle, null is no colour.
      */
     @Nullable
-    public static EnumDyeColor cycleColour(EnumDyeColor colour, boolean reverse) {
+    public static DyeColor cycleColour(@Nullable DyeColor colour, boolean reverse) {
         if (!reverse) {
-            if (colour == null) {
-                colour = EnumDyeColor.byMetadata(0);
-            } else {
-                if (colour.getMetadata() == 15) {
-                    colour = null;
-                } else {
-                    colour = EnumDyeColor.byMetadata(colour.getMetadata() + 1);
-                }
-            }
-        } else {
-            if (colour == null) {
-                colour = EnumDyeColor.byMetadata(15);
-            } else {
-                if (colour.getMetadata() == 0) {
-                    colour = null;
-                } else {
-                    colour = EnumDyeColor.byMetadata(colour.getMetadata() - 1);
-                }
-            }
+            if (colour == null)
+                return DyeColor.byId(0);
+            return colour.getId() == 15 ? null : DyeColor.byId(colour.getId() + 1);
         }
-        return colour;
-    }
 
+        if (colour == null)
+            return DyeColor.byId(15);
+        return colour.getId() == 0 ? null : DyeColor.byId(colour.getId() - 1);
+    }
 }

@@ -16,60 +16,46 @@
 
 package com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode;
 
-import com.tridevmc.teckle.common.TeckleLog;
+import com.tridevmc.teckle.common.helper.ItemHandlers;
 import com.tridevmc.teckle.common.tile.sortingmachine.NetworkTileSortingMachineBase;
 import com.tridevmc.teckle.common.tile.sortingmachine.TileSortingMachine;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode.PullMode;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
-import com.google.common.collect.ImmutableMap;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraftforge.common.util.INBTSerializable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
-import java.util.ArrayList;
-import java.util.stream.Collectors;
+import java.util.List;
+import java.util.function.Supplier;
 
+public abstract class SortMode {
 
-public abstract class SortMode implements INBTSerializable {
-
-    public static final ArrayList<Class<? extends SortMode>> SORT_MODES;
-    public static final Class<? extends SortMode> SLOT_ANY_STACK = SortModeAnyStack.class;
-    public static final Class<? extends SortMode> SLOT_FULL_STACK = SortModeFullStack.class;
-    public static final Class<? extends SortMode> COMPARTMENT_FULL_MATCH_SELECTOR = SortModeFullMatchSelector.class;
-    public static final Class<? extends SortMode> COMPARTMENT_PARTIAL_MATCH_SELECTOR = SortModePartialMatchSelector.class;
-    public static final Class<? extends SortMode> COMPARTMENT_FULL_MATCH = SortModeFullMatch.class;
-
-    static {
-        SORT_MODES = new ArrayList<>();
-
-        SORT_MODES.add(0, COMPARTMENT_FULL_MATCH_SELECTOR);
-        SORT_MODES.add(1, COMPARTMENT_PARTIAL_MATCH_SELECTOR);
-        SORT_MODES.add(2, COMPARTMENT_FULL_MATCH);
-
-        SORT_MODES.add(3, SLOT_ANY_STACK);
-        SORT_MODES.add(4, SLOT_FULL_STACK);
-        try {
-            for (Class<? extends SortMode> sortMode : SORT_MODES) {
-                sortMode.newInstance();
-            }
-        } catch (Exception e) {
-            TeckleLog.error("Failed to instantiate sort modes.", e);
-        }
-    }
+    public static final int COMPARTMENT_FULL_MATCH_SELECTOR = 0;
+    public static final int COMPARTMENT_PARTIAL_MATCH_SELECTOR = 1;
+    public static final int COMPARTMENT_FULL_MATCH = 2;
+    public static final int SLOT_ANY_STACK = 3;
+    public static final int SLOT_FULL_STACK = 4;
 
     private final String unlocalizedName;
     private final int id;
-    public SortModeType type;
+    public final SortModeType type;
 
     public SortMode(int id, String unlocalizedName, SortModeType type) {
         this.id = id;
         this.type = type;
         this.unlocalizedName = unlocalizedName;
+    }
 
-        type.add(this);
+    public static SortMode create(int id) {
+        List<Supplier<SortMode>> modes = List.of(SortModeFullMatchSelector::new, SortModePartialMatchSelector::new,
+                SortModeFullMatch::new, SortModeAnyStack::new, SortModeFullStack::new);
+        return modes.get(id >= 0 && id < modes.size() ? id : SLOT_ANY_STACK).get();
     }
 
     public int getID() {
@@ -83,28 +69,17 @@ public abstract class SortMode implements INBTSerializable {
     public abstract boolean pulse(TileSortingMachine sortingMachine, PullMode mode);
 
     /**
-     * Check if the traveller can enter the machine.
+     * Verify that the given traveller is allowed to enter this sorting machine.
      *
-     * @param sortingMachine one of the sorting machine network tiles.
-     * @param traveller      the traveller to check.
-     * @param from           the face the traveller is from.
-     * @return true if the traveller can be accepted and false otherwise.
+     * @param sortingMachine the sorting machine that the traveller wants to enter.
+     * @param traveller      the traveller.
+     * @param from           the side attempting to enter from.
+     * @return true if traveller can enter, false otherwise.
      */
-    public abstract boolean canAcceptTraveller(NetworkTileSortingMachineBase sortingMachine, WorldNetworkTraveller traveller, EnumFacing from);
+    public abstract boolean canAcceptTraveller(NetworkTileSortingMachineBase sortingMachine, WorldNetworkTraveller traveller, Direction from);
 
-    /**
-     * Get the position of the selector, if no selector is used in this mode return 0.
-     *
-     * @param sortingMachine the sorting machine.
-     * @return the selector position, a value between 0 and 8 (inclusive)
-     */
     public abstract int selectorPosition(TileSortingMachine sortingMachine);
 
-    /**
-     * Called once a tick (20x/second)
-     *
-     * @param sortingMachine the sorting machine.
-     */
     public abstract void onTick(TileSortingMachine sortingMachine);
 
     public String getTranslationKey() {
@@ -112,45 +87,73 @@ public abstract class SortMode implements INBTSerializable {
     }
 
     /**
-     * Accept the given traveller if the machine is set to inline mode.
+     * Accept a traveller into the sort mode.
      *
-     * @param sortingMachine one of the sorting machine network tiles.
-     * @param traveller      the traveller to accept.
-     * @param from           the side the traveller is to be injected into.
-     * @return the remaining traveller stack.
+     * @param sortingMachine the sorting machine accepting the traveller.
+     * @param traveller      the traveller being accepted.
+     * @param from           the side it entered from.
+     * @return null if unable to accept, otherwise any remaining items, empty if none are left over.
      */
     public abstract ItemStack acceptTraveller(NetworkTileSortingMachineBase sortingMachine,
                                               WorldNetworkTraveller traveller,
-                                              EnumFacing from);
+                                              Direction from);
 
     /**
-     * Handles a traveller and it's itemstack when a default route is present.
-     *
-     * @param sortingMachine one of the sorting machine network tiles.
-     * @param traveller      the traveller to accept.
-     * @param travellerStack the stack associated with the traveller.
-     * @return the remaining stack.
+     * @return the first compartment with anything in it starting from the given one and wrapping around, 0 if they're all empty.
      */
+    protected static int nextCompartment(List<ResourceHandler<ItemResource>> compartments, int start) {
+        for (int i = 0; i < compartments.size(); i++) {
+            int compartment = (start + i) % compartments.size();
+            if (ItemHandlers.stream(compartments.get(compartment)).anyMatch(stack -> !stack.isEmpty()))
+                return compartment;
+        }
+        return 0;
+    }
+
+    protected boolean canDefaultRoute(NetworkTileSortingMachineBase sortingMachine, WorldNetworkTraveller traveller,
+                                      ItemStack travellerStack, boolean networksInsertionOnly) {
+        if (sortingMachine.getDefaultRoute().isBlocked())
+            return false;
+
+        CompoundTag data = applyDefaultRoute(sortingMachine, traveller.data.copy());
+        return insertIntoOutput(sortingMachine, travellerStack, data, networksInsertionOnly, true).isEmpty();
+    }
+
+    public void save(CompoundTag tag, HolderLookup.Provider registries) {
+        // Most modes don't have anything to save.
+    }
+
+    public void load(CompoundTag tag, HolderLookup.Provider registries) {
+    }
+
     protected ItemStack defaultRouteStack(NetworkTileSortingMachineBase sortingMachine,
                                           WorldNetworkTraveller traveller,
                                           ItemStack travellerStack) {
-        WorldNetworkTraveller travellerCopy = traveller.clone();
-        if (sortingMachine.getDefaultRoute().isColoured()) {
-            travellerCopy.data.setInteger("colour", sortingMachine.getDefaultRoute().getColour().getMetadata());
-        } else {
-            travellerCopy.data.removeTag("colour");
-        }
-        BlockPos insertInto = sortingMachine.getPos().offset(sortingMachine.getOutputTile().getOutputFace());
-        ImmutableMap<String, NBTBase> collect = ImmutableMap.copyOf(travellerCopy.data.getKeySet().stream()
-                .collect(Collectors.toMap(o -> o, o -> travellerCopy.data.getTag(o))));
-        ItemStack result = sortingMachine.getNetworkAssistant(ItemStack.class)
-                .insertData((WorldNetworkEntryPoint) sortingMachine.getOutputTile().getNode(), insertInto,
-                        travellerStack, collect, false, false);
+        CompoundTag data = applyDefaultRoute(sortingMachine, traveller.data.copy());
+
+        ItemStack result = insertIntoOutput(sortingMachine, travellerStack, data, false, false);
 
         if (result.isEmpty() || result.getCount() != travellerStack.getCount()) {
             sortingMachine.setTriggered();
         }
 
         return result;
+    }
+
+    protected static CompoundTag applyDefaultRoute(NetworkTileSortingMachineBase sortingMachine, CompoundTag data) {
+        if (sortingMachine.getDefaultRoute().isColoured()) {
+            data.put("colour", IntTag.valueOf(sortingMachine.getDefaultRoute().getColour().getId()));
+        } else {
+            data.remove("colour");
+        }
+        return data;
+    }
+
+    protected static ItemStack insertIntoOutput(NetworkTileSortingMachineBase sortingMachine, ItemStack stack, CompoundTag data,
+                                                boolean networksInsertionOnly, boolean simulate) {
+        BlockPos insertInto = sortingMachine.getPos().relative(sortingMachine.getOutputTile().getOutputFace());
+        return sortingMachine.getNetworkAssistant(ItemStack.class)
+                .insertData((WorldNetworkEntryPoint) sortingMachine.getOutputTile().getNode(), insertInto,
+                        stack, WorldNetworkTraveller.getExtraData(data), networksInsertionOnly, simulate);
     }
 }

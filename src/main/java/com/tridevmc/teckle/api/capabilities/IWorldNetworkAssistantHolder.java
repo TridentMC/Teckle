@@ -16,32 +16,12 @@
 
 package com.tridevmc.teckle.api.capabilities;
 
-import net.minecraftforge.common.util.INBTSerializable;
-
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
-/**
- * Holds world network assistants for different types.
- */
 public interface IWorldNetworkAssistantHolder {
 
-    /**
-     * Get an assistant for the given type, default types are ItemStack
-     *
-     * @param type the type of assistant.
-     * @return the assistant matching the given type.
-     */
     @Nullable
-    <T extends INBTSerializable> IWorldNetworkAssistant<T> getAssistant(@Nonnull Class<T> type);
+    <T> IWorldNetworkAssistant<T> getAssistant(Class<T> type);
 
-    /**
-     * Add an assistant for the given type.
-     *
-     * @param type      the type to add.
-     * @param assistant the assistant for that type.
-     * @return the already existing assistant if one is present, or the given assistant if its the only one matching.
-     */
-    @Nonnull
-    <T extends INBTSerializable> IWorldNetworkAssistant<T> addAssistant(@Nonnull Class<T> type, @Nonnull IWorldNetworkAssistant<T> assistant);
+    <T> IWorldNetworkAssistant<T> addAssistant(Class<T> type, IWorldNetworkAssistant<T> assistant);
 }

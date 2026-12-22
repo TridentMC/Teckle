@@ -17,15 +17,15 @@
 package com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode;
 
 import com.tridevmc.teckle.common.tile.sortingmachine.TileSortingMachine;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.CompoundTag;
 
 public class PullModeSingleStep extends PullMode {
+
     public int pulses;
     public int coolDown = 4;
 
     public PullModeSingleStep() {
-        super(0, 208, 26, "pullmode.singlestep");
+        super(SINGLE_STEP, 208, 26, "pullmode.singlestep");
     }
 
     @Override
@@ -51,24 +51,16 @@ public class PullModeSingleStep extends PullMode {
     }
 
     @Override
-    public NBTBase serializeNBT() {
-        NBTTagCompound tagCompound = new NBTTagCompound();
-        tagCompound.setInteger("pulses", pulses);
-        tagCompound.setInteger("cooldown", coolDown);
-        tagCompound.setBoolean("isPaused", isPaused());
-
-        return tagCompound;
+    public void save(CompoundTag tag) {
+        super.save(tag);
+        tag.putInt("pulses", pulses);
+        tag.putInt("cooldown", coolDown);
     }
 
     @Override
-    public void deserializeNBT(NBTBase nbt) {
-        NBTTagCompound tagCompound = (NBTTagCompound) nbt;
-        this.pulses = tagCompound.getInteger("pulses");
-        this.coolDown = tagCompound.getInteger("cooldown");
-        if (tagCompound.getBoolean("isPaused")) {
-            pause();
-        } else {
-            unpause();
-        }
+    public void load(CompoundTag tag) {
+        super.load(tag);
+        this.pulses = tag.getIntOr("pulses", 0);
+        this.coolDown = tag.getIntOr("cooldown", coolDown);
     }
 }

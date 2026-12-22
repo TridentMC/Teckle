@@ -18,78 +18,40 @@ package com.tridevmc.teckle.api.capabilities;
 
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
-import com.google.common.collect.ImmutableMap;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.common.util.INBTSerializable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
 
-import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
+import java.util.Map;
 import java.util.function.BiPredicate;
 
-/**
- * Primarily used to allow mods to interact with worldnetworks.
- * Whether that be hooks for node registration and detection or adding travellers to networks.
- *
- * @param <T>
- */
-public interface IWorldNetworkAssistant<T extends INBTSerializable> {
+public interface IWorldNetworkAssistant<T> {
 
     /**
-     * To be called on the placement of a node that is used in a worldnetwork.
-     * Handles registration in the appropriate network.
-     *
-     * @param world the world the node is in.
-     * @param pos   the in world position of the node.
+     * Called when a node is placed in the world, joins it to any neighbouring networks.
      */
-    void onNodePlaced(World world, BlockPos pos);
+    void onNodePlaced(ServerLevel level, BlockPos pos);
 
     /**
-     * To be called when the neighbour of a node changes.
-     * Handles (de)registration in the appropriate network.
-     *
-     * @param world        the world the node is in.
-     * @param pos          the in world position of the node.
-     * @param neighbourPos the position of the change.
+     * Called when a neighbouring block of a node changes.
      */
-    void onNodeNeighbourChange(World world, BlockPos pos, BlockPos neighbourPos);
+    void onNodeNeighbourChange(ServerLevel level, BlockPos pos, BlockPos neighbourPos);
 
     /**
-     * To be called when a node is destroyed.
-     * De-registers the node and performs network validations if needed.
-     *
-     * @param world the world the node is in.
-     * @param pos   the in world position of the node.
+     * Called before a node is removed from the world.
      */
-    void onNodeBroken(World world, BlockPos pos);
+    void onNodeBroken(ServerLevel level, BlockPos pos);
 
-    /**
-     * Inserts the given data into the appropriate network.
-     *
-     * @param entryPoint            the entry point node this data is coming from.
-     * @param insertInto            the position we're trying to insert into.
-     * @param insertData            the data we're inserting.
-     * @param networksInsertionOnly
-     * @param simulate
-     * @return the remaining data that was not inserted.
-     */
-    @Nonnull
-    default T insertData(WorldNetworkEntryPoint entryPoint, BlockPos insertInto, T insertData, ImmutableMap<String, NBTBase> additionalData, boolean networksInsertionOnly, boolean simulate) {
-        return insertData(entryPoint, insertInto, insertData, additionalData, (node, enumFacing) -> true, networksInsertionOnly, simulate);
+    default T insertData(@Nullable WorldNetworkEntryPoint entryPoint, BlockPos insertInto, T insertData, Map<String, Tag> additionalData, boolean networksInsertionOnly, boolean simulate) {
+        return insertData(entryPoint, insertInto, insertData, additionalData, (node, face) -> true, networksInsertionOnly, simulate);
     }
 
     /**
-     * Inserts the given data into the appropriate network.
+     * Sends data into the network.
      *
-     * @param entryPoint            the entry point node this data is coming from.
-     * @param insertInto            the position we're trying to insert into.
-     * @param insertData            the data we're inserting.
-     * @param networksInsertionOnly
-     * @param simulate
-     * @return the remaining data that was not inserted.
+     * @return anything that couldn't be inserted.
      */
-    @Nonnull
-    T insertData(WorldNetworkEntryPoint entryPoint, BlockPos insertInto, T insertData, ImmutableMap<String, NBTBase> additionalData, BiPredicate<WorldNetworkNode, EnumFacing> endpointPredicate, boolean networksInsertionOnly, boolean simulate);
-
+    T insertData(@Nullable WorldNetworkEntryPoint entryPoint, BlockPos insertInto, T insertData, Map<String, Tag> additionalData, BiPredicate<WorldNetworkNode, Direction> endpointPredicate, boolean networksInsertionOnly, boolean simulate);
 }

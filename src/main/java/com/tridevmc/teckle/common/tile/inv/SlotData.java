@@ -1,24 +1,25 @@
 package com.tridevmc.teckle.common.tile.inv;
 
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraftforge.items.IItemHandler;
+import com.tridevmc.teckle.common.helper.ItemHandlers;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 /**
- * A wrapper for items in handlers, reduces the need for use of tuples in a lot of places.
+ * A single slot of an inventory.
  */
 public class SlotData {
 
-    public IItemHandler itemHandler;
-    public int slot;
+    public final ResourceHandler<ItemResource> itemHandler;
+    public final int slot;
 
-    public SlotData(IItemHandler itemHandler, int slot) {
+    public SlotData(ResourceHandler<ItemResource> itemHandler, int slot) {
         this.itemHandler = itemHandler;
         this.slot = slot;
     }
 
     public ItemStack getStack() {
-        return itemHandler.getStackInSlot(slot);
+        return ItemHandlers.getStack(itemHandler, slot);
     }
 
     public int getCount() {
@@ -30,18 +31,14 @@ public class SlotData {
     }
 
     public boolean isItemEqual(ItemStack other) {
-        return getStack().isItemEqual(other);
-    }
-
-    public Item getItem() {
-        return getStack().getItem();
+        return ItemHandlers.isItemEqual(getStack(), other);
     }
 
     public boolean canExtractCount(int count) {
-        return itemHandler.extractItem(slot, count, true).getCount() == count;
+        return extract(count, true).getCount() == count;
     }
 
-    public ItemStack extract(Integer count, boolean simulate) {
-        return itemHandler.extractItem(slot, count, simulate);
+    public ItemStack extract(int count, boolean simulate) {
+        return ItemHandlers.extract(itemHandler, slot, count, simulate);
     }
 }

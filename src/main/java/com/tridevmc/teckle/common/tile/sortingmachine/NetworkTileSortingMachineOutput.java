@@ -1,9 +1,7 @@
 package com.tridevmc.teckle.common.tile.sortingmachine;
 
 import com.tridevmc.teckle.api.IWorldNetwork;
-import com.tridevmc.teckle.common.TeckleLog;
-import com.tridevmc.teckle.common.TeckleObjects;
-import com.tridevmc.teckle.common.block.BlockSortingMachine;
+import com.tridevmc.teckle.common.helper.ItemHandlers;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode.PullMode;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode.PullModeSingleStep;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode.SortMode;
@@ -12,41 +10,27 @@ import com.tridevmc.teckle.common.worldnetwork.common.DropActions;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
-import com.google.common.collect.Lists;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.common.util.Constants;
-import net.minecraftforge.items.CapabilityItemHandler;
-import net.minecraftforge.items.IItemHandler;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 public class NetworkTileSortingMachineOutput extends NetworkTileSortingMachineBase {
 
-    public List<WorldNetworkTraveller> returnedTravellers = Lists.newArrayList();
+    public final List<WorldNetworkTraveller> returnedTravellers = new ArrayList<>();
     private PullMode pullMode = new PullModeSingleStep();
     private SortMode sortMode = new SortModeAnyStack();
-    private EnumFacing cachedFace = EnumFacing.DOWN;
+    private Direction cachedFace = Direction.DOWN;
 
-    public NetworkTileSortingMachineOutput(World world, BlockPos pos, EnumFacing face) {
-        super(world, pos, face);
-    }
-
-    public NetworkTileSortingMachineOutput(TileSortingMachine sortingMachine) {
-        super(sortingMachine.getWorld(), sortingMachine.getPos(), sortingMachine.getFacing());
-
-        this.filterData = sortingMachine.filterData;
-        this.bufferData = sortingMachine.bufferData;
-        this.filterID = sortingMachine.filterID;
-        this.bufferID = sortingMachine.bufferID;
+    public NetworkTileSortingMachineOutput(Level level, BlockPos pos, Direction face) {
+        super(level, pos, face);
     }
 
     @Override
@@ -55,72 +39,64 @@ public class NetworkTileSortingMachineOutput extends NetworkTileSortingMachineBa
     }
 
     @Override
-    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, EnumFacing from) {
-        if (Objects.equals(traveller.getEntryPoint().getPosition(), getPos()))
+    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, Direction from) {
+        if (traveller.getEntryPoint().getPosition().equals(getPos()))
             return true;
 
         // Allows use of filters for filtering items already in tubes.
         // Not really a good reason to do this but it was possible in RP2 so it's possible in Teckle.
-        return Objects.equals(from, getOutputFace().getOpposite())
+        return from == getOutputFace().getOpposite()
                 && getSortMode().canAcceptTraveller(this, traveller, from);
     }
 
     @Override
-    public boolean canConnectTo(EnumFacing side) {
-        return Objects.equals(side, getOutputFace());
+    public boolean canConnectTo(Direction side) {
+        return side == getOutputFace();
     }
 
     @Override
-    public EnumFacing getOutputFace() {
-        if (getWorld() != null && getWorld().isBlockLoaded(getPos())) {
-            IBlockState thisState = getWorld().getBlockState(getPos());
-            if (Objects.equals(thisState.getBlock(), TeckleObjects.blockSortingMachine)) {
-                cachedFace = thisState.getValue(BlockSortingMachine.FACING);
-                if (getNode() instanceof WorldNetworkEntryPoint)
-                    ((WorldNetworkEntryPoint) getNode()).setOutputFace(cachedFace);
-            }
+    public Direction getOutputFace() {
+        Direction facing = getMachineFacing();
+        if (facing != null) {
+            cachedFace = facing;
+            if (getNode() instanceof WorldNetworkEntryPoint entryPoint)
+                entryPoint.setOutputFace(cachedFace);
         }
 
         return cachedFace;
     }
 
     @Override
-    public void acceptReturn(WorldNetworkTraveller traveller, EnumFacing side) {
-        if (!traveller.data.hasKey("stack"))
+    public void acceptReturn(WorldNetworkTraveller traveller, Direction side) {
+        ItemStack stack = traveller.getStack();
+        if (stack.isEmpty())
             return; // wtf am I supposed to do with this???
 
-        ItemStack stack = new ItemStack(traveller.data.getCompoundTag("stack"));
-        EnumFacing facing = getOutputFace();
+        Direction facing = getOutputFace();
 
         // Try and put it back where we found it.
-        if (Objects.equals(side, getOutputFace())) {
-            if (getWorld().getTileEntity(getPos().offset(facing.getOpposite())) != null) {
-                TileEntity pushTo = getWorld().getTileEntity(getPos().offset(facing.getOpposite()));
-                if (pushTo.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, facing)) {
-                    IItemHandler itemHandler = pushTo.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, facing);
-                    for (int slot = 0; slot < itemHandler.getSlots() && !stack.isEmpty(); slot++) {
-                        stack = itemHandler.insertItem(slot, stack, false);
-                    }
-                }
+        if (side == facing) {
+            ResourceHandler<ItemResource> source = ItemHandlers.get(getLevel(), getPos().relative(facing.getOpposite()), facing);
+            if (source != null) {
+                stack = ItemHandlers.insert(source, stack, false);
             }
         }
+
         if (!stack.isEmpty()) {
-            traveller.data.setTag("stack", stack.serializeNBT());
+            traveller.setStack(stack);
             if (returnedTravellers.size() <= 32) {
                 returnedTravellers.add(traveller);
             } else {
-                DropActions.ITEMSTACK.getSecond().dropToWorld(traveller);
+                DropActions.ITEMSTACK.dropToWorld(traveller);
             }
         }
     }
 
     @Override
-    public EnumFacing getCapabilityFace() {
-        if (getWorld() != null && getWorld().isBlockLoaded(getPos())) {
-            IBlockState thisState = getWorld().getBlockState(getPos());
-            if (Objects.equals(thisState.getBlock(), TeckleObjects.blockSortingMachine)) {
-                setCapabilityFace(thisState.getValue(BlockSortingMachine.FACING));
-            }
+    public Direction getCapabilityFace() {
+        Direction facing = getMachineFacing();
+        if (facing != null) {
+            setCapabilityFace(facing);
         }
 
         return super.getCapabilityFace();
@@ -145,41 +121,40 @@ public class NetworkTileSortingMachineOutput extends NetworkTileSortingMachineBa
     }
 
     @Override
-    public NBTTagCompound serializeNBT() {
-        NBTTagCompound tag = super.serializeNBT();
-        tag.setInteger("cachedFace", getOutputFace().getIndex());
-        tag.setInteger("pullmodeid", pullMode.getID());
-        tag.setInteger("sortmodeid", sortMode.getID());
-        tag.setTag("pullmode", getPullMode().serializeNBT());
-        tag.setTag("sortmode", getSortMode().serializeNBT());
+    protected CompoundTag save() {
+        CompoundTag tag = super.save();
+        tag.store("cachedFace", Direction.CODEC, getOutputFace());
 
-        NBTTagList returnedTravellerList = new NBTTagList();
-        this.returnedTravellers.stream().map(WorldNetworkTraveller::serializeNBT).forEach(returnedTravellerList::appendTag);
-        tag.setTag("returnedTravellers", returnedTravellerList);
+        tag.putInt("pullmodeid", pullMode.getID());
+        tag.putInt("sortmodeid", sortMode.getID());
+
+        CompoundTag pullModeData = new CompoundTag();
+        pullMode.save(pullModeData);
+        tag.put("pullmode", pullModeData);
+        CompoundTag sortModeData = new CompoundTag();
+        sortMode.save(sortModeData, getLevel().registryAccess());
+        tag.put("sortmode", sortModeData);
+
+        ListTag returnedTravellerList = new ListTag();
+        this.returnedTravellers.forEach(traveller -> returnedTravellerList.add(traveller.data));
+        tag.put("returnedTravellers", returnedTravellerList);
         return tag;
     }
 
     @Override
-    public void deserializeNBT(NBTTagCompound tag) {
-        super.deserializeNBT(tag);
-        this.cachedFace = EnumFacing.VALUES[tag.getInteger("cachedFace")];
-        try {
-            this.sortMode = SortMode.SORT_MODES.get(tag.getInteger("sortmodeid")).newInstance();
-            this.pullMode = PullMode.PULL_MODES.get(tag.getInteger("pullmodeid")).newInstance();
+    protected void load(CompoundTag tag) {
+        super.load(tag);
+        this.cachedFace = tag.read("cachedFace", Direction.CODEC).orElse(Direction.DOWN);
 
-            this.sortMode.deserializeNBT(tag.getCompoundTag("sortmode"));
-            this.pullMode.deserializeNBT(tag.getCompoundTag("pullmode"));
-        } catch (Exception e) {
-            TeckleLog.warn("Failed to deserialize pull mode and sort mode, they will be reset to default. Caught: {}", e);
-            this.sortMode = new SortModeAnyStack();
-            this.pullMode = new PullModeSingleStep();
-        }
+        this.sortMode = SortMode.create(tag.getIntOr("sortmodeid", sortMode.getID()));
+        this.pullMode = PullMode.create(tag.getIntOr("pullmodeid", pullMode.getID()));
+        this.sortMode.load(tag.getCompoundOrEmpty("sortmode"), getLevel().registryAccess());
+        this.pullMode.load(tag.getCompoundOrEmpty("pullmode"));
 
-        this.returnedTravellers = new ArrayList<>();
-        NBTTagList returnedTravellersList = tag.getTagList("returnedTravellers", Constants.NBT.TAG_COMPOUND);
-        for (int i = 0; i < returnedTravellersList.tagCount(); i++) {
-            NBTTagCompound travellerTag = returnedTravellersList.getCompoundTagAt(i);
-            this.returnedTravellers.add(new WorldNetworkTraveller(travellerTag));
+        this.returnedTravellers.clear();
+        ListTag returnedTravellersList = tag.getListOrEmpty("returnedTravellers");
+        for (int i = 0; i < returnedTravellersList.size(); i++) {
+            this.returnedTravellers.add(new WorldNetworkTraveller(returnedTravellersList.getCompoundOrEmpty(i)));
         }
     }
 }

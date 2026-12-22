@@ -16,32 +16,46 @@
 
 package com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode;
 
+import com.tridevmc.teckle.common.helper.ItemHandlers;
 import com.tridevmc.teckle.common.tile.inv.SlotData;
 import com.tridevmc.teckle.common.tile.sortingmachine.NetworkTileSortingMachineBase;
 import com.tridevmc.teckle.common.tile.sortingmachine.TileSortingMachine;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode.PullMode;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
-import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
-import com.google.common.collect.ImmutableMap;
-import net.minecraft.item.EnumDyeColor;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagInt;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraftforge.items.IItemHandler;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Map;
 
 public class SortModeAnyStack extends SortMode {
+
     public SortModeAnyStack(int id, String unlocalizedName, SortModeType type) {
         super(id, unlocalizedName, type);
     }
 
     public SortModeAnyStack() {
-        super(3, "sortmode.anystack", SortModeType.SLOT);
+        super(SLOT_ANY_STACK, "sortmode.anystack", SortModeType.SLOT);
+    }
+
+    /**
+     * @return how many items to try and push from a slot that matches the compartment stack.
+     */
+    protected int getMatchQuantity(ItemStack compartmentStack) {
+        return compartmentStack.getCount();
+    }
+
+    /**
+     * @return how many items to try and push from a slot sent down the default route.
+     */
+    protected int getDefaultQuantity(ItemStack sourceStack) {
+        return sourceStack.getCount();
     }
 
     @Override
@@ -53,39 +67,41 @@ public class SortModeAnyStack extends SortMode {
         if (stacksToPush.isEmpty())
             return false;
 
-        IItemHandler pushStackHandler = sortingMachine.getStacksToPush(false).get(0).itemHandler;
+        ResourceHandler<ItemResource> pushStackHandler = stacksToPush.get(0).itemHandler;
+
         for (int i = 0; i < stacksToPush.size(); i++) {
             ItemStack stackFromSource = stacksToPush.get(i).getStack();
             if (stackFromSource.isEmpty())
                 continue;
 
-            for (int compartmentNumber = 0; compartmentNumber < sortingMachine.getCompartmentHandlers().size(); compartmentNumber++) {
-                IItemHandler compartment = sortingMachine.getCompartmentHandlers().get(compartmentNumber);
-                EnumDyeColor compartmentColour = sortingMachine.colours[compartmentNumber];
-
-                for (int slot = 0; slot < compartment.getSlots(); slot++) {
-                    ItemStack compartmentStack = compartment.getStackInSlot(slot);
-                    if (compartmentStack.isEmpty() || !compartmentStack.isItemEqual(stackFromSource))
+            List<ResourceHandler<ItemResource>> compartments = sortingMachine.getCompartmentHandlers();
+            for (int compartmentNumber = 0; compartmentNumber < compartments.size(); compartmentNumber++) {
+                ResourceHandler<ItemResource> compartment = compartments.get(compartmentNumber);
+                DyeColor compartmentColour = sortingMachine.colours[compartmentNumber];
+                for (int slot = 0; slot < compartment.size(); slot++) {
+                    ItemStack compartmentStack = ItemHandlers.getStack(compartment, slot);
+                    if (!ItemHandlers.isItemEqual(compartmentStack, stackFromSource))
                         continue;
 
-                    ItemStack result = sortingMachine.addToNetwork(pushStackHandler, i, compartmentStack.getCount(), compartmentColour == null ? ImmutableMap.of()
-                            : ImmutableMap.of("colour", new NBTTagInt(compartmentColour.getMetadata())));
+                    ItemStack result = sortingMachine.addToNetwork(pushStackHandler, i, getMatchQuantity(compartmentStack), compartmentColour == null ? Map.of()
+                            : Map.of("colour", IntTag.valueOf(compartmentColour.getId())));
 
                     if (result.isEmpty())
                         return true;
                 }
             }
-
         }
 
         if (!sortingMachine.defaultRoute.isBlocked()) {
-            for (int sourceSlot = 0; sourceSlot < pushStackHandler.getSlots(); sourceSlot++) {
-                ItemStack sourceStack = pushStackHandler.getStackInSlot(sourceSlot);
+            Map<String, Tag> data = !sortingMachine.defaultRoute.isColoured() ? Map.of()
+                    : Map.of("colour", IntTag.valueOf(sortingMachine.defaultRoute.getColour().getId()));
+            for (int sourceSlot = 0; sourceSlot < pushStackHandler.size(); sourceSlot++) {
+                ItemStack sourceStack = ItemHandlers.getStack(pushStackHandler, sourceSlot);
                 if (sourceStack.isEmpty())
                     continue;
 
-                ItemStack result = sortingMachine.addToNetwork(pushStackHandler, sourceSlot, sourceStack.getCount(), !sortingMachine.defaultRoute.isColoured() ? ImmutableMap.of()
-                        : ImmutableMap.of("colour", new NBTTagInt(sortingMachine.defaultRoute.getMetadata())));
+                ItemStack result = sortingMachine.addToNetwork(pushStackHandler, sourceSlot, getDefaultQuantity(sourceStack), data);
+
                 if (result.isEmpty())
                     return true;
             }
@@ -94,16 +110,8 @@ public class SortModeAnyStack extends SortMode {
         return false;
     }
 
-    /**
-     * Check if the traveller can enter the machine.
-     *
-     * @param sortingMachine the sorting machine.
-     * @param traveller
-     * @param from
-     * @return
-     */
     @Override
-    public boolean canAcceptTraveller(NetworkTileSortingMachineBase sortingMachine, WorldNetworkTraveller traveller, EnumFacing from) {
+    public boolean canAcceptTraveller(NetworkTileSortingMachineBase sortingMachine, WorldNetworkTraveller traveller, Direction from) {
         ItemStack acceptionResult = acceptTraveller(sortingMachine, traveller, true);
         return acceptionResult != null && acceptionResult.isEmpty();
     }
@@ -117,85 +125,55 @@ public class SortModeAnyStack extends SortMode {
     public void onTick(TileSortingMachine sortingMachine) {
     }
 
-    /**
-     * Accept the given traveller if the machine is set to inline mode.
-     *
-     * @param sortingMachine
-     * @param traveller      the traveller to accept.
-     * @param from           the side the traveller is to be injected into.
-     * @return true if the entire traveller is accepted, false otherwise.
-     */
     @Override
-    public ItemStack acceptTraveller(NetworkTileSortingMachineBase sortingMachine, WorldNetworkTraveller traveller, EnumFacing from) {
+    public ItemStack acceptTraveller(NetworkTileSortingMachineBase sortingMachine, WorldNetworkTraveller traveller, Direction from) {
         return acceptTraveller(sortingMachine, traveller, false);
     }
 
     private ItemStack acceptTraveller(NetworkTileSortingMachineBase sortingMachine, WorldNetworkTraveller traveller, boolean simulate) {
-        if (traveller.data.hasKey("stack")) {
-            WorldNetworkTraveller travellerCopy = traveller.clone();
-            travellerCopy.data.removeTag("idLeast");
-            ItemStack travellerStack = new ItemStack(travellerCopy.data.getCompoundTag("stack"));
+        ItemStack travellerStack = traveller.getStack();
+        if (travellerStack.isEmpty())
+            return null;
 
-            boolean setColour = false;
-            for (int compartmentNumber = 0; compartmentNumber < sortingMachine.getCompartmentHandlers().size(); compartmentNumber++) {
-                IItemHandler compartment = sortingMachine.getCompartmentHandlers().get(compartmentNumber);
-                EnumDyeColor compartmentColour = sortingMachine.getColours()[compartmentNumber];
-
-                for (int slot = 0; slot < compartment.getSlots(); slot++) {
-                    ItemStack stackInSlot = compartment.getStackInSlot(slot);
-                    if (ItemStack.areItemsEqual(travellerStack, stackInSlot)) {
-                        if (compartmentColour != null) {
-                            travellerCopy.data.setInteger("colour", compartmentColour.getMetadata());
-                        } else {
-                            traveller.data.removeTag("colour");
-                        }
-                        setColour = true;
-                        break;
-                    }
-                    if (setColour)
-                        break;
-                }
-            }
-
-            if (!setColour) {
-                if (!sortingMachine.getDefaultRoute().isBlocked()) {
-                    if (sortingMachine.getDefaultRoute().isColoured()) {
-                        travellerCopy.data.setInteger("colour", sortingMachine.getDefaultRoute().getColour().getMetadata());
+        CompoundTag data = traveller.data.copy();
+        boolean setColour = false;
+        List<ResourceHandler<ItemResource>> compartments = sortingMachine.getCompartmentHandlers();
+        for (int compartmentNumber = 0; compartmentNumber < compartments.size() && !setColour; compartmentNumber++) {
+            ResourceHandler<ItemResource> compartment = compartments.get(compartmentNumber);
+            DyeColor compartmentColour = sortingMachine.getColours()[compartmentNumber];
+            for (int slot = 0; slot < compartment.size(); slot++) {
+                if (ItemHandlers.isItemEqual(travellerStack, ItemHandlers.getStack(compartment, slot))) {
+                    if (compartmentColour != null) {
+                        data.put("colour", IntTag.valueOf(compartmentColour.getId()));
                     } else {
-                        travellerCopy.data.removeTag("colour");
+                        data.remove("colour");
                     }
                     setColour = true;
+                    break;
                 }
-            }
-
-            if (setColour) {
-                BlockPos insertInto = sortingMachine.getPos().offset(sortingMachine.getOutputTile().getOutputFace());
-                ImmutableMap<String, NBTBase> collect = ImmutableMap.copyOf(travellerCopy.data.getKeySet().stream().collect(Collectors.toMap(o -> o, o -> travellerCopy.data.getTag(o))));
-                ItemStack result = sortingMachine.getNetworkAssistant(ItemStack.class).insertData((WorldNetworkEntryPoint) sortingMachine.getOutputTile().getNode(),
-                        insertInto, travellerStack, collect, false, simulate);
-                if (!result.isEmpty() && !simulate) {
-                    if (result.getCount() != travellerStack.getCount())
-                        sortingMachine.setTriggered();
-                    traveller.data.setTag("stack", result.serializeNBT());
-                } else if (!simulate) {
-                    sortingMachine.setTriggered();
-                }
-
-                return result;
             }
         }
 
-        return null;
-    }
+        if (!setColour) {
+            if (!sortingMachine.getDefaultRoute().isBlocked()) {
+                applyDefaultRoute(sortingMachine, data);
+                setColour = true;
+            }
+        }
 
-    @Override
-    public NBTBase serializeNBT() {
-        // We don't store anything of interest.
-        return new NBTTagCompound();
-    }
+        if (!setColour)
+            return null;
 
-    @Override
-    public void deserializeNBT(NBTBase nbt) {
-        // We don't store anything of interest.
+        ItemStack result = insertIntoOutput(sortingMachine, travellerStack, data, false, simulate);
+
+        if (!result.isEmpty() && !simulate) {
+            if (result.getCount() != travellerStack.getCount())
+                sortingMachine.setTriggered();
+            traveller.setStack(result);
+        } else if (!simulate) {
+            sortingMachine.setTriggered();
+        }
+
+        return result;
     }
 }

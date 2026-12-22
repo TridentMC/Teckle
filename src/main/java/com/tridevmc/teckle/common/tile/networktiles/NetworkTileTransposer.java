@@ -2,41 +2,34 @@ package com.tridevmc.teckle.common.tile.networktiles;
 
 import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
-import com.tridevmc.teckle.common.TeckleObjects;
-import com.tridevmc.teckle.common.block.BlockTransposer;
-import com.tridevmc.teckle.common.tile.TileTransposer;
+import com.tridevmc.teckle.common.helper.ItemHandlers;
 import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerEntry;
 import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerPool;
-import com.tridevmc.teckle.common.worldnetwork.common.DropActions;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.items.CapabilityItemHandler;
-import net.minecraftforge.items.IItemHandler;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
-import java.util.Objects;
 import java.util.UUID;
 
 public class NetworkTileTransposer extends WorldNetworkTile {
-    public EnumFacing cachedFace = EnumFacing.DOWN;
-    public UUID bufferID;
+
+    public Direction cachedFace = Direction.DOWN;
     public AdvancedStackHandlerEntry bufferData;
 
-    public NetworkTileTransposer(World world, BlockPos pos, EnumFacing face) {
-        super(world, pos, face);
-    }
-
-    public NetworkTileTransposer(TileTransposer tileTransposer) {
-        super(tileTransposer.getWorld(), tileTransposer.getPos(), null);
-        this.bufferID = tileTransposer.bufferID;
-        this.bufferData = tileTransposer.bufferData;
+    public NetworkTileTransposer(Level level, BlockPos pos, Direction face) {
+        super(level, pos, face);
     }
 
     @Override
@@ -46,25 +39,24 @@ public class NetworkTileTransposer extends WorldNetworkTile {
     }
 
     @Override
-    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, EnumFacing from) {
-        return Objects.equals(traveller.getEntryPoint().getPosition(), this.getPos())
-                || Objects.equals(from, getOutputFace().getOpposite()) && !this.isPowered();
-
+    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, Direction from) {
+        return traveller.getEntryPoint().getPosition().equals(this.getPos())
+                || from == getOutputFace().getOpposite() && !this.isPowered();
     }
 
     @Override
-    public boolean canConnectTo(EnumFacing side) {
-        return side.equals(getOutputFace()) || side.getOpposite().equals(getOutputFace());
+    public boolean canConnectTo(Direction side) {
+        return side.getAxis() == getOutputFace().getAxis();
     }
 
     @Override
-    public EnumFacing getOutputFace() {
-        if (getWorld() != null && getWorld().isBlockLoaded(getPos())) {
-            IBlockState thisState = getWorld().getBlockState(getPos());
-            if (thisState.getBlock() instanceof BlockTransposer) {
-                cachedFace = thisState.getValue(BlockTransposer.FACING);
-                if (getNode() instanceof WorldNetworkEntryPoint)
-                    ((WorldNetworkEntryPoint) getNode()).setOutputFace(cachedFace);
+    public Direction getOutputFace() {
+        if (getLevel() != null && getLevel().isLoaded(getPos())) {
+            BlockState state = getLevel().getBlockState(getPos());
+            if (state.hasProperty(BlockStateProperties.FACING)) {
+                cachedFace = state.getValue(BlockStateProperties.FACING);
+                if (getNode() instanceof WorldNetworkEntryPoint entryPoint)
+                    entryPoint.setOutputFace(cachedFace);
             }
         }
 
@@ -72,63 +64,53 @@ public class NetworkTileTransposer extends WorldNetworkTile {
     }
 
     @Override
-    public void acceptReturn(WorldNetworkTraveller traveller, EnumFacing side) {
-        if (!traveller.data.hasKey("stack"))
-            return; // wtf am I supposed to do with this???
-
-        ItemStack stack = new ItemStack(traveller.data.getCompoundTag("stack"));
-        EnumFacing facing = getOutputFace();
-        handleReturnStack(side, stack, facing);
+    public void acceptReturn(WorldNetworkTraveller traveller, Direction side) {
+        ItemStack stack = traveller.getStack();
+        if (!stack.isEmpty())
+            handleReturnStack(side, stack, getOutputFace());
     }
 
-    private boolean isPowered() {
-        if (getWorld() != null && getWorld().isBlockLoaded(getPos())
-                && Objects.equals(getWorld().getBlockState(getPos()).getBlock(), TeckleObjects.blockTransposer)) {
-            return getWorld().getBlockState(getPos()).getValue(BlockTransposer.TRIGGERED);
+    protected boolean isPowered() {
+        if (getLevel() != null && getLevel().isLoaded(getPos())) {
+            BlockState state = getLevel().getBlockState(getPos());
+            return state.hasProperty(BlockStateProperties.TRIGGERED) && state.getValue(BlockStateProperties.TRIGGERED);
         }
         return false;
     }
 
-    protected void handleReturnStack(EnumFacing from, ItemStack stack, EnumFacing neighbourFace) {
+    protected void handleReturnStack(Direction from, ItemStack stack, Direction neighbourFace) {
         // Try and put it back where we found it.
-        if (Objects.equals(from, getOutputFace())) {
-            if (getWorld().getTileEntity(getPos().offset(neighbourFace.getOpposite())) != null) {
-                TileEntity pushTo = getWorld().getTileEntity(getPos().offset(neighbourFace.getOpposite()));
-                if (pushTo.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, neighbourFace)) {
-                    IItemHandler itemHandler = pushTo.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, neighbourFace);
-                    for (int slot = 0; slot < itemHandler.getSlots() && !stack.isEmpty(); slot++) {
-                        stack = itemHandler.insertItem(slot, stack, false);
-                    }
-                }
+        if (from == getOutputFace()) {
+            ResourceHandler<ItemResource> source = ItemHandlers.get(getLevel(), getPos().relative(neighbourFace.getOpposite()), neighbourFace);
+            if (source != null) {
+                stack = ItemHandlers.insert(source, stack, false);
             }
         }
+
         if (!stack.isEmpty()) {
-            ItemStack remaining = stack.copy();
-            for (int i = 0; i < bufferData.getHandler().getSlots() && !remaining.isEmpty(); i++) {
-                remaining = bufferData.getHandler().insertItem(i, remaining, false);
+            for (int i = 0; i < bufferData.getHandler().getSlots() && !stack.isEmpty(); i++) {
+                stack = bufferData.getHandler().insertItem(i, stack, false);
             }
 
             // Spawn into the world I guess...
-            if (!remaining.isEmpty()) {
-                WorldNetworkTraveller fakeTravellerToDrop = new WorldNetworkTraveller(new NBTTagCompound());
-                remaining.writeToNBT(fakeTravellerToDrop.data.getCompoundTag("stack"));
-                DropActions.ITEMSTACK.getSecond().dropToWorld(fakeTravellerToDrop);
+            if (!stack.isEmpty()) {
+                Block.popResource(getLevel(), getPos(), stack);
             }
         }
     }
 
     @Override
-    public NBTTagCompound serializeNBT() {
-        NBTTagCompound tag = new NBTTagCompound();
-        tag.setInteger("cachedFace", getOutputFace().getIndex());
-        tag.setUniqueId("buffer", bufferID);
+    protected CompoundTag save() {
+        CompoundTag tag = new CompoundTag();
+        tag.store("cachedFace", Direction.CODEC, getOutputFace());
+        tag.store("buffer", UUIDUtil.CODEC, bufferData.getId());
         return tag;
     }
 
     @Override
-    public void deserializeNBT(NBTTagCompound tag) {
-        this.cachedFace = EnumFacing.values()[tag.getInteger("cachedFace")];
-        this.bufferID = tag.getUniqueId("buffer");
-        this.bufferData = AdvancedStackHandlerPool.getPool(getWorld().provider.getDimension()).get(bufferID);
+    protected void load(CompoundTag tag) {
+        this.cachedFace = tag.read("cachedFace", Direction.CODEC).orElse(Direction.DOWN);
+        UUID bufferID = tag.read("buffer", UUIDUtil.CODEC).orElse(null);
+        this.bufferData = AdvancedStackHandlerPool.getPool((ServerLevel) getLevel()).getOrCreatePoolEntry(bufferID, getPos(), 9);
     }
 }

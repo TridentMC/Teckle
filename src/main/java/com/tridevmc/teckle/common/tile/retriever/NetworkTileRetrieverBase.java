@@ -3,33 +3,33 @@ package com.tridevmc.teckle.common.tile.retriever;
 import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
 import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerEntry;
 import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerPool;
-import com.tridevmc.teckle.common.worldnetwork.common.node.PositionData;
+import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkDatabase;
+import com.tridevmc.teckle.common.worldnetwork.common.node.NodeContainer;
 import com.tridevmc.teckle.common.worldnetwork.common.pathing.PathNode;
-import com.google.common.collect.TreeMultiset;
-import net.minecraft.item.EnumDyeColor;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.Level;
 
+import javax.annotation.Nullable;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 public abstract class NetworkTileRetrieverBase extends WorldNetworkTile {
 
     public AdvancedStackHandlerEntry bufferData;
     public AdvancedStackHandlerEntry filterData;
-    public UUID bufferID;
-    public UUID filterID;
 
     private NetworkTileRetrieverBase otherTile;
 
-    public NetworkTileRetrieverBase(World world, BlockPos pos, EnumFacing face) {
-        super(world, pos, face);
+    public NetworkTileRetrieverBase(Level level, BlockPos pos, Direction face) {
+        super(level, pos, face);
     }
 
-    public TreeMultiset<PathNode> getSourceNodes() {
+    public List<PathNode> getSourceNodes() {
         return getInputTile().sourceNodes;
     }
 
@@ -38,23 +38,34 @@ public abstract class NetworkTileRetrieverBase extends WorldNetworkTile {
     }
 
     public void setTriggered() {
-        if (getWorld().isBlockLoaded(getPos())) {
-            ((TileRetriever) getTileEntity()).setTriggered();
+        TileRetriever retriever = getRetriever();
+        if (retriever != null) {
+            retriever.setTriggered();
         }
     }
 
+    protected TileRetriever getRetriever() {
+        if (getLevel().isLoaded(getPos()) && getLevel().getBlockEntity(getPos()) instanceof TileRetriever retriever) {
+            return retriever;
+        }
+
+        return null;
+    }
+
     public NetworkTileRetrieverOutput getOutputTile() {
+        if (this instanceof NetworkTileRetrieverOutput output)
+            return output;
         if (otherTile == null)
             findOtherTile();
-
-        return (NetworkTileRetrieverOutput) (this instanceof NetworkTileRetrieverOutput ? this : otherTile);
+        return (NetworkTileRetrieverOutput) otherTile;
     }
 
     public NetworkTileRetrieverInput getInputTile() {
+        if (this instanceof NetworkTileRetrieverInput input)
+            return input;
         if (otherTile == null)
             findOtherTile();
-
-        return (NetworkTileRetrieverInput) (this instanceof NetworkTileRetrieverInput ? this : otherTile);
+        return (NetworkTileRetrieverInput) otherTile;
     }
 
     private void findOtherTile() {
@@ -62,37 +73,39 @@ public abstract class NetworkTileRetrieverBase extends WorldNetworkTile {
                 this instanceof NetworkTileRetrieverInput
                         ? NetworkTileRetrieverOutput.class
                         : NetworkTileRetrieverInput.class;
-        otherTile = (NetworkTileRetrieverBase) PositionData.getPositionData(getWorld().provider.getDimension(), getPos())
-                .allNodeContainers().stream().flatMap(List::stream)
+
+        otherTile = (NetworkTileRetrieverBase) WorldNetworkDatabase.getNetworkDB((ServerLevel) getLevel()).getPositionData(getPos())
+                .allNodeContainers()
                 .filter(nodeContainer -> nodeContainer.getNode() != getNode()
-                        && Objects.equals(nodeContainer.getFacing(), getCapabilityFace().getOpposite())
-                        && searchFor.isInstance(nodeContainer.getNetworkTile())).findFirst().get().getNetworkTile();
+                        && nodeContainer.getFacing() == getCapabilityFace().getOpposite()
+                        && searchFor.isInstance(nodeContainer.getNetworkTile()))
+                .map(NodeContainer::getNetworkTile)
+                .findFirst().orElseThrow();
     }
 
-    @Override
-    public NBTTagCompound serializeNBT() {
-        NBTTagCompound tag = new NBTTagCompound();
-
-        tag.setUniqueId("buffer", bufferID);
-        tag.setUniqueId("filter", filterID);
-        tag.setInteger("colour", getColour() == null ? -1 : getColour().getMetadata());
-
-        return tag;
-    }
-
-    public EnumDyeColor getColour() {
+    @Nullable
+    public DyeColor getColour() {
         return getOutputTile().getColour();
     }
 
-    public EnumDyeColor setColour(EnumDyeColor colour) {
-        return getOutputTile().setColour(colour);
+    public void setColour(@Nullable DyeColor colour) {
+        getOutputTile().setColour(colour);
     }
 
     @Override
-    public void deserializeNBT(NBTTagCompound tag) {
-        this.bufferID = tag.getUniqueId("buffer");
-        this.filterID = tag.getUniqueId("filter");
-        this.bufferData = AdvancedStackHandlerPool.getPool(getWorld().provider.getDimension()).get(bufferID);
-        this.filterData = AdvancedStackHandlerPool.getPool(getWorld().provider.getDimension()).get(filterID);
+    protected CompoundTag save() {
+        CompoundTag tag = new CompoundTag();
+        tag.store("buffer", UUIDUtil.CODEC, bufferData.getId());
+        tag.store("filter", UUIDUtil.CODEC, filterData.getId());
+        return tag;
+    }
+
+    @Override
+    protected void load(CompoundTag tag) {
+        UUID bufferID = tag.read("buffer", UUIDUtil.CODEC).orElse(null);
+        UUID filterID = tag.read("filter", UUIDUtil.CODEC).orElse(null);
+        AdvancedStackHandlerPool pool = AdvancedStackHandlerPool.getPool((ServerLevel) getLevel());
+        this.bufferData = pool.getOrCreatePoolEntry(bufferID, getPos(), 32);
+        this.filterData = pool.getOrCreatePoolEntry(filterID, getPos(), 48);
     }
 }

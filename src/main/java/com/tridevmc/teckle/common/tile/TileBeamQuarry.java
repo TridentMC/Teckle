@@ -1,370 +1,336 @@
 package com.tridevmc.teckle.common.tile;
 
-import com.tridevmc.teckle.api.IWorldNetwork;
-import com.tridevmc.teckle.api.capabilities.CapabilityWorldNetworkTile;
+import com.tridevmc.teckle.common.tile.base.ITickingTile;
 import com.tridevmc.teckle.api.capabilities.IWorldNetworkAssistant;
 import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
-import com.tridevmc.teckle.client.gui.GuiBeamQuarry;
-import com.tridevmc.teckle.common.TeckleLog;
-import com.tridevmc.teckle.common.TeckleMod;
 import com.tridevmc.teckle.common.TeckleObjects;
 import com.tridevmc.teckle.common.block.BlockBeamQuarry;
 import com.tridevmc.teckle.common.container.ContainerBeamQuarry;
-import com.tridevmc.teckle.common.network.messages.clientbound.TileUpdateMessage;
-import com.tridevmc.teckle.common.tile.base.IElementProvider;
-import com.tridevmc.teckle.common.tile.base.TeckleEnergyStorage;
+import com.tridevmc.teckle.common.helper.ItemHandlers;
 import com.tridevmc.teckle.common.tile.base.TileNetworkMember;
 import com.tridevmc.teckle.common.tile.inv.AdvancedItemStackHandler;
-import com.tridevmc.teckle.common.tile.inv.ItemStream;
 import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerEntry;
-import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerPool;
 import com.tridevmc.teckle.common.tile.networktiles.NetworkTileBeamQuarry;
-import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkDatabase;
-import com.tridevmc.teckle.common.worldnetwork.common.node.NodeContainer;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
-import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Lists;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockLiquid;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.item.EntityItem;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.init.Blocks;
-import net.minecraft.item.ItemBlock;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.network.NetworkManager;
-import net.minecraft.network.play.server.SPacketUpdateTileEntity;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.EnumParticleTypes;
-import net.minecraft.util.ITickable;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.ChunkPos;
-import net.minecraft.util.math.Vec3i;
-import net.minecraft.world.World;
-import net.minecraftforge.common.ForgeChunkManager;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.energy.CapabilityEnergy;
-import net.minecraftforge.fluids.IFluidBlock;
-import net.minecraftforge.fml.common.FMLCommonHandler;
-import net.minecraftforge.items.CapabilityItemHandler;
-import net.minecraftforge.items.ItemHandlerHelper;
-import org.apache.commons.lang3.tuple.MutablePair;
-import org.apache.commons.lang3.tuple.Pair;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.common.world.chunk.TicketController;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.energy.EnergyHandler;
+import net.neoforged.neoforge.transfer.energy.SimpleEnergyHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.*;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
-public class TileBeamQuarry extends TileNetworkMember implements ITickable, IElementProvider {
+public class TileBeamQuarry extends TileNetworkMember implements MenuProvider, ITickingTile {
 
-    private BlockPos min = pos;
-    private BlockPos max = pos;
-    private BlockPos cursor = pos;
+    public static final int ENERGY_CAPACITY = 256000;
+    public static final int ENERGY_PER_BLOCK = 100;
+
+    public static final TicketController TICKETS = new TicketController(Identifier.fromNamespaceAndPath("teckle", "beamquarry"));
+
+    private BlockPos min, max, cursor;
+
     public int left, right, forward;
-    private ArrayList<MutablePair<BlockPos, Boolean>> stairPositions = Lists.newArrayList();
-    private List<BlockPos> particlePositions = Lists.newArrayList();
-    public AdvancedStackHandlerEntry bufferData;
-    public AdvancedStackHandlerEntry junkSupply;
-    public UUID bufferID, junkSupplyID;
-    private EnumFacing facing;
 
-    public NetworkTileBeamQuarry leftNetworkTile, rightNetworkTile, topNetworkTile;
-    public AdvancedItemStackHandler junkTypes = new AdvancedItemStackHandler(6)
-            .withInsertCheck((integer, itemStack) -> itemStack.getItem() instanceof ItemBlock)
-            .withSlotLimit((i) -> 1);
-    public TeckleEnergyStorage energyStorage = new TeckleEnergyStorage(256000, Integer.MAX_VALUE, 0);
+    // Positions of the stairs to build down into the quarry, the boolean is true once placed.
+    private final List<StairPosition> stairPositions = new ArrayList<>();
 
-    @Override
-    public void validate() {
-        try {
-            AdvancedStackHandlerPool pool = AdvancedStackHandlerPool.getPool(world);
-            this.bufferData = pool.getOrCreatePoolEntry(bufferID, getPos(), 25);
-            this.bufferID = bufferData.getId();
-            this.junkSupply = pool.getOrCreatePoolEntry(junkSupplyID, getPos(), 12);
-            this.junkSupplyID = junkSupply.getId();
+    private AdvancedStackHandlerEntry bufferData, junkSupply;
+    private UUID bufferID, junkSupplyID;
 
-            if (leftNetworkTile == null || rightNetworkTile == null || topNetworkTile == null) {
-                this.leftNetworkTile = new NetworkTileBeamQuarry(this, getFacing().getOpposite().rotateYCCW());
-                this.rightNetworkTile = new NetworkTileBeamQuarry(this, getFacing().getOpposite().rotateY());
-                this.topNetworkTile = new NetworkTileBeamQuarry(this, EnumFacing.UP);
-            }
-            this.leftNetworkTile.junkSupply = this.junkSupply;
-            this.leftNetworkTile.junkSupplyID = this.junkSupplyID;
-            this.leftNetworkTile.bufferData = this.bufferData;
-            this.leftNetworkTile.bufferID = this.bufferID;
-            this.rightNetworkTile.junkSupply = this.junkSupply;
-            this.rightNetworkTile.junkSupplyID = this.junkSupplyID;
-            this.rightNetworkTile.bufferData = this.bufferData;
-            this.rightNetworkTile.bufferID = this.bufferID;
-            this.topNetworkTile.junkSupply = this.junkSupply;
-            this.topNetworkTile.junkSupplyID = this.junkSupplyID;
-            this.topNetworkTile.bufferData = this.bufferData;
-            this.topNetworkTile.bufferID = this.bufferID;
+    private NetworkTileBeamQuarry leftNetworkTile, rightNetworkTile, topNetworkTile;
 
-            this.tileEntityInvalid = false;
+    public final AdvancedItemStackHandler junkTypes = new AdvancedItemStackHandler(6)
+            .withInsertCheck((slot, stack) -> stack.getItem() instanceof BlockItem)
+            .withSlotLimit(slot -> 1)
+            .withChangeListener(slot -> setChanged());
 
-            if (FMLCommonHandler.instance().getEffectiveSide().isServer()) {
-                if (!min.equals(max)) {
-                    ForgeChunkManager.Ticket ticket = ForgeChunkManager.requestTicket(TeckleMod.INSTANCE, world, ForgeChunkManager.Type.NORMAL);
-                    for (ChunkPos chunkPos : chunksInBounds()) {
-                        ForgeChunkManager.forceChunk(ticket, chunkPos);
-                    }
-                }
-            }
-        } catch (Exception e) {
-            TeckleLog.error("Failed to validate beam quarry. {}", e);
+    private final SimpleEnergyHandler energyStorage = new SimpleEnergyHandler(ENERGY_CAPACITY, Integer.MAX_VALUE, 0) {
+        @Override
+        protected void onEnergyChanged(int previousAmount) {
+            setChanged();
         }
+    };
+
+    public TileBeamQuarry(BlockPos pos, BlockState state) {
+        super(TeckleObjects.tileBeamQuarry.get(), pos, state);
+        this.min = pos;
+        this.max = pos;
+        this.cursor = pos;
+    }
+
+    public AdvancedStackHandlerEntry getBufferData() {
+        if (bufferData == null) {
+            bufferData = getPoolEntry(bufferID, 25);
+            bufferID = bufferData.getId();
+        }
+        return bufferData;
+    }
+
+    public AdvancedStackHandlerEntry getJunkSupply() {
+        if (junkSupply == null) {
+            junkSupply = getPoolEntry(junkSupplyID, 12);
+            junkSupplyID = junkSupply.getId();
+        }
+        return junkSupply;
+    }
+
+    public EnergyHandler getEnergyStorage() {
+        return energyStorage;
+    }
+
+    public int getEnergyStored() {
+        return energyStorage.getAmountAsInt();
+    }
+
+    public Direction getFacing() {
+        return getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING);
+    }
+
+    private Direction getLeftFace() {
+        return getFacing().getOpposite().getCounterClockWise();
+    }
+
+    private Direction getRightFace() {
+        return getFacing().getOpposite().getClockWise();
+    }
+
+    public NetworkTileBeamQuarry getLeftNetworkTile() {
+        if (leftNetworkTile == null && level != null)
+            leftNetworkTile = fill(new NetworkTileBeamQuarry(level, worldPosition, getLeftFace()));
+        return leftNetworkTile;
+    }
+
+    public NetworkTileBeamQuarry getRightNetworkTile() {
+        if (rightNetworkTile == null && level != null)
+            rightNetworkTile = fill(new NetworkTileBeamQuarry(level, worldPosition, getRightFace()));
+        return rightNetworkTile;
+    }
+
+    public NetworkTileBeamQuarry getTopNetworkTile() {
+        if (topNetworkTile == null && level != null)
+            topNetworkTile = fill(new NetworkTileBeamQuarry(level, worldPosition, Direction.UP));
+        return topNetworkTile;
+    }
+
+    private NetworkTileBeamQuarry fill(NetworkTileBeamQuarry tile) {
+        tile.bufferData = getBufferData();
+        tile.junkSupply = getJunkSupply();
+        return tile;
     }
 
     @Override
-    public void invalidate() {
-        super.invalidate();
-        if (!min.equals(max)) {
-            if (FMLCommonHandler.instance().getEffectiveSide().isServer()) {
-                ForgeChunkManager.Ticket ticket = ForgeChunkManager.requestTicket(TeckleMod.INSTANCE, world, ForgeChunkManager.Type.NORMAL);
-                for (ChunkPos chunkPos : chunksInBounds()) {
-                    ForgeChunkManager.unforceChunk(ticket, chunkPos);
-                }
-            }
-        }
+    protected List<WorldNetworkTile> getNetworkTiles() {
+        return List.of(getLeftNetworkTile(), getRightNetworkTile(), getTopNetworkTile());
     }
 
     @Override
-    public NBTTagCompound writeToNBT(NBTTagCompound tag) {
-        tag.setLong("min", this.min.toLong());
-        tag.setLong("max", this.max.toLong());
-        tag.setLong("cursor", this.getCursor().toLong());
-        tag.setInteger("left", left);
-        tag.setInteger("right", right);
-        tag.setInteger("forward", forward);
-        tag.setInteger("facing", getFacing() == null ? -1 : getFacing().getIndex());
-        tag.setTag("energyStorage", energyStorage.serializeNBT());
-
-        if (FMLCommonHandler.instance().getEffectiveSide().isServer()) {
-            if (bufferData == null || junkSupply == null)
-                validate();
-            tag.setTag("junkTypes", this.junkTypes.serializeNBT());
-            tag.setUniqueId("buffer", this.bufferData.getId());
-            tag.setUniqueId("junkSupply", this.junkSupply.getId());
-
-            tag.setInteger("databaseID", getWorld().provider.getDimension());
-
-            if (leftNetworkTile.getNode() == null || rightNetworkTile.getNode() == null || topNetworkTile == null)
-                getNetworkAssistant(ItemStack.class).onNodePlaced(world, pos);
-            tag.setUniqueId("leftTileID", leftNetworkTile.getNode().getNetwork().getNetworkID());
-            tag.setUniqueId("rightTileID", rightNetworkTile.getNode().getNetwork().getNetworkID());
-            tag.setUniqueId("topTileID", topNetworkTile.getNode().getNetwork().getNetworkID());
-        }
-        return super.writeToNBT(tag);
-    }
-
-    @Override
-    public void readFromNBT(NBTTagCompound tag) {
-        super.readFromNBT(tag);
-
-        this.min = BlockPos.fromLong(tag.getLong("min"));
-        this.max = BlockPos.fromLong(tag.getLong("max"));
-        this.setCursor(BlockPos.fromLong(tag.getLong("cursor")));
-        this.left = tag.getInteger("left");
-        this.right = tag.getInteger("right");
-        this.forward = tag.getInteger("forward");
-        this.facing = tag.getInteger("facing") > 0 ? EnumFacing.values()[tag.getInteger("facing")] : null;
-        this.energyStorage.deserializeNBT(tag.getCompoundTag("energyStorage"));
-
-        if (stairPositions.isEmpty()) {
-            generateStairPositions();
-        }
-
-        if (FMLCommonHandler.instance().getEffectiveSide().isServer()) {
-            this.junkTypes.deserializeNBT(tag.getCompoundTag("junkTypes"));
-            this.bufferID = tag.getUniqueId("buffer");
-            this.bufferData = AdvancedStackHandlerPool.getPool(world.provider.getDimension()).get(bufferID);
-            this.junkSupplyID = tag.getUniqueId("junkSupply");
-            this.junkSupply = AdvancedStackHandlerPool.getPool(world.provider.getDimension()).get(junkSupplyID);
-            this.generateStairPositions();
-
-            if (loadNetworkTile(tag, "leftTileID", getFacing().getOpposite().rotateYCCW(), NetworkTileBeamQuarry.class))
-                if (loadNetworkTile(tag, "rightTileID", getFacing().getOpposite().rotateY(), NetworkTileBeamQuarry.class))
-                    loadNetworkTile(tag, "topTileID", EnumFacing.UP, NetworkTileBeamQuarry.class);
-
-            validate();
-        }
-    }
-
-    protected boolean loadNetworkTile(NBTTagCompound tag, String tileIDKey, EnumFacing tileFace, Class<? extends WorldNetworkTile> tileType) {
-        UUID networkID = tag.hasUniqueId(tileIDKey) ? tag.getUniqueId(tileIDKey) : null;
-        int dimID = tag.getInteger("databaseID");
-        if (networkID == null) {
-            getNetworkAssistant(ItemStack.class).onNodePlaced(world, pos);
+    protected boolean adoptNetworkTile(WorldNetworkTile tile) {
+        if (!(tile instanceof NetworkTileBeamQuarry quarryTile))
             return false;
-        } else {
-            WorldNetworkDatabase networkDB = WorldNetworkDatabase.getNetworkDB(dimID);
-            Optional<Pair<BlockPos, EnumFacing>> any = networkDB.getRemappedNodes().keySet().stream()
-                    .filter(pair -> pair.getLeft() == getPos() && pair.getValue() == tileFace)
-                    .findAny();
-            if (any.isPresent()) {
-                networkID = networkDB.getRemappedNodes().remove(any.get());
-                TeckleLog.debug("Found a remapped network id for " + pos.toString() + " mapped id to " + networkID);
-            }
 
-            IWorldNetwork network = WorldNetworkDatabase.getNetworkDB(dimID).get(networkID);
-            for (NodeContainer container : network.getNodeContainersAtPosition(pos)) {
-                if (Objects.equals(container.getFacing(), tileFace) && container.getNetworkTile() != null && tileType.isInstance(container.getNetworkTile())) {
-                    if (tileFace == EnumFacing.UP) {
-                        topNetworkTile = (NetworkTileBeamQuarry) container.getNetworkTile();
-                    } else if (tileFace == getFacing().getOpposite().rotateY()) {
-                        rightNetworkTile = (NetworkTileBeamQuarry) container.getNetworkTile();
-                    } else if (tileFace == getFacing().getOpposite().rotateYCCW()) {
-                        leftNetworkTile = (NetworkTileBeamQuarry) container.getNetworkTile();
-                    }
-                    break;
-                }
-            }
+        if (tile.getCapabilityFace() == Direction.UP) {
+            topNetworkTile = fill(quarryTile);
+        } else if (tile.getCapabilityFace() == getRightFace()) {
+            rightNetworkTile = fill(quarryTile);
+        } else if (tile.getCapabilityFace() == getLeftFace()) {
+            leftNetworkTile = fill(quarryTile);
+        } else {
+            return false;
         }
         return true;
     }
 
     @Override
-    public boolean shouldRefresh(World world, BlockPos pos, IBlockState oldState, IBlockState newState) {
-        return oldState.getBlock() != newState.getBlock();
+    @Nullable
+    public WorldNetworkTile getNetworkTile(@Nullable Direction side) {
+        if (side == null)
+            return null;
+        if (side == Direction.UP)
+            return getTopNetworkTile();
+        if (side == getRightFace())
+            return getRightNetworkTile();
+        if (side == getLeftFace())
+            return getLeftNetworkTile();
+        return null;
+    }
+
+    @Nullable
+    public ResourceHandler<ItemResource> getItemHandler(@Nullable Direction side) {
+        if (side == Direction.UP)
+            return getJunkSupply().getHandler();
+        if (side != null && side.getAxis() == getFacing().getClockWise().getAxis())
+            return getBufferData().getHandler();
+        return null;
     }
 
     @Override
-    public void update() {
-        if (isActive()) {
-            if (world.isRemote)
-                return;
-
-            if (getCursor() == pos) {
-                setCursor(min);
-            }
-
-            // Check the current cursor position for validity.
-            IBlockState cursorState = world.getBlockState(getCursor());
-            if (!isStateValid(getCursor(), cursorState)) {
-                adjustCursor();
-                cursorState = world.getBlockState(cursor);
-            }
-            // Mine the current cursor position.
-            if (isStateValid(getCursor(), cursorState) && energyStorage.getEnergyStored() >= 100) {
-                AxisAlignedBB dropBox = new AxisAlignedBB(getCursor().getX() - 0.5, getCursor().getY() - 0.5, getCursor().getZ() - 0.5,
-                        getCursor().getX() + 0.5, getCursor().getY() + 0.5, getCursor().getZ() + 0.5);
-                dropBox = dropBox.expand(1.5, 1.5, 1.5);
-                energyStorage.setEnergyStored(energyStorage.getEnergyStored() - 100);
-                if (cursorState.getBlock() instanceof IFluidBlock || cursorState.getBlock() instanceof BlockLiquid) {
-                    if (!ItemStream.createItemStream(junkSupply.getHandler()).allMatch(ItemStack::isEmpty)) {
-                        Optional<ItemStack> any = ItemStream.createItemStream(junkSupply.getHandler()).filter(i -> !i.isEmpty()).findAny();
-                        any.ifPresent(itemStack -> world.setBlockState(getCursor(),
-                                Block.getBlockFromItem(itemStack.getItem()).getStateFromMeta(itemStack.getMetadata())));
-                        any.get().shrink(1);
-                    }
-                    return;
-                }
-                world.destroyBlock(getCursor(), true);
-                List<EntityItem> entityItems = world.getEntitiesWithinAABB(EntityItem.class, dropBox);
-                List<ItemStack> items = entityItems.stream().map(EntityItem::getItem).collect(Collectors.toList());
-                entityItems.forEach(Entity::setDead);
-                for (ItemStack stack : items) {
-                    Stream<ItemStack> junkStream = ItemStream.createItemStream(junkTypes);
-                    ItemStack finalItem = stack;
-                    if (junkStream.anyMatch(j -> ItemHandlerHelper.canItemStacksStack(finalItem, j))) {
-                        stack = junkSupply.getHandler().insertItem(stack, false);
-                    }
-                    stack = tryPush(stack);
-                    stack = bufferData.getHandler().insertItem(stack, false);
-                    if (!stack.isEmpty())
-                        world.spawnEntity(new EntityItem(world, pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5, stack));
-                }
-            }
-        } else if (world.isRemote && world.getTotalWorldTime() % 3 == 0) {
-            // Show the border for the quarry area.
-            for (BlockPos particlePosition : particlePositions) {
-                world.spawnParticle(EnumParticleTypes.REDSTONE, true, particlePosition.getX() + 0.5, particlePosition.getY(), particlePosition.getZ() + 0.5, 0, 0, 0);
-            }
+    public void onLoad() {
+        super.onLoad();
+        if (level instanceof ServerLevel) {
+            generateStairPositions();
+            if (isActive())
+                setChunksForced(true);
         }
     }
 
-    private void adjustCursor() {
-        int startX = Math.abs(cursor.subtract(min).getX());
-        int startZ = Math.abs(cursor.subtract(min).getZ());
-        BlockPos difference = max.subtract(min);
+    @Override
+    public void tick() {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            showBounds();
+            return;
+        }
 
-        for (int y = cursor.getY(); y > 0; y--) {
-            boolean negativeX = isNegative(difference.getX());
+        if (!isActive() || min.equals(max))
+            return;
+
+        if (cursor.equals(worldPosition)) {
+            cursor = min;
+        }
+
+        // Check the current cursor position for validity.
+        if (!isStateValid(cursor, serverLevel.getBlockState(cursor))) {
+            adjustCursor(serverLevel);
+        }
+
+        // Mine the current cursor position.
+        BlockState cursorState = serverLevel.getBlockState(cursor);
+        if (isStateValid(cursor, cursorState) && getEnergyStored() >= ENERGY_PER_BLOCK) {
+            energyStorage.set(getEnergyStored() - ENERGY_PER_BLOCK);
+
+            if (cursorState.getBlock() instanceof LiquidBlock) {
+                placeJunk(serverLevel, cursor);
+                return;
+            }
+
+            serverLevel.destroyBlock(cursor, true);
+            collectDrops(serverLevel);
+        }
+    }
+
+    private void collectDrops(ServerLevel level) {
+        AABB dropBox = new AABB(cursor).inflate(0.75D);
+        for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, dropBox)) {
+            ItemStack stack = entity.getItem().copy();
+            entity.discard();
+
+            ItemStack finalStack = stack;
+            if (junkTypes.stream().anyMatch(junk -> ItemStack.isSameItemSameComponents(junk, finalStack))) {
+                stack = getJunkSupply().getHandler().insertItem(stack, false);
+            }
+            stack = tryPush(stack);
+            stack = ItemHandlers.insert(getBufferData().getHandler(), stack, false);
+            if (!stack.isEmpty())
+                Block.popResource(level, worldPosition.above(), stack);
+        }
+    }
+
+    /**
+     * Replaces the block at the given position with a block from the junk supply.
+     *
+     * @return true if there was anything to place.
+     */
+    private boolean placeJunk(ServerLevel level, BlockPos pos) {
+        AdvancedItemStackHandler supply = getJunkSupply().getHandler();
+        for (int slot = 0; slot < supply.getSlots(); slot++) {
+            if (supply.getStackInSlot(slot).getItem() instanceof BlockItem blockItem) {
+                level.setBlockAndUpdate(pos, blockItem.getBlock().defaultBlockState());
+                supply.extractItem(slot, 1, false);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void adjustCursor(ServerLevel level) {
+        int startX = Math.abs(cursor.getX() - min.getX());
+        int startZ = Math.abs(cursor.getZ() - min.getZ());
+        BlockPos difference = max.subtract(min);
+        boolean negativeX = difference.getX() < 0;
+        boolean negativeZ = difference.getZ() < 0;
+
+        for (int y = cursor.getY(); y > level.getMinY(); y--) {
             for (int x = startX; x <= Math.abs(difference.getX()); x++) {
-                boolean negativeZ = isNegative(difference.getZ());
                 for (int z = startZ; z <= Math.abs(difference.getZ()); z++) {
-                    BlockPos cursorPos = min.add(negativeX ? -x : x, -min.getY() + y, negativeZ ? -z : z);
-                    setCursor(cursorPos);
-                    if (isStateValid(getCursor(), world.getBlockState(cursor)))
+                    cursor = new BlockPos(min.getX() + (negativeX ? -x : x), y, min.getZ() + (negativeZ ? -z : z));
+                    if (isStateValid(cursor, level.getBlockState(cursor)))
                         return;
                 }
                 startZ = 0;
             }
             startX = 0;
 
-            if (!ItemStream.createItemStream(junkSupply.getHandler()).allMatch(ItemStack::isEmpty)) {
-                // Place stairs
-                int finalY = y;
-                stairPositions.stream().filter(s -> s.getLeft().getY() >= finalY && !s.getRight()).forEachOrdered(s -> {
-                    Optional<ItemStack> any = ItemStream.createItemStream(junkSupply.getHandler()).filter(i -> !i.isEmpty()).findAny();
-                    if (any.isPresent()) {
-                        world.setBlockState(s.getLeft(), Block.getBlockFromItem(any.get().getItem()).getStateFromMeta(any.get().getMetadata()));
-                        any.get().shrink(1);
-                        s.setRight(true);
-                    }
-                });
-
-                // Fill any fluids in the walls
-                if (y - 1 > 0) {
-                    for (BlockPos borderPos : getBorderPositions(y - 1)) {
-                        Optional<ItemStack> any = ItemStream.createItemStream(junkSupply.getHandler()).filter(i -> !i.isEmpty()).findAny();
-                        IBlockState blockState = world.getBlockState(borderPos);
-                        if (any.isPresent()
-                                && (blockState.getBlock() instanceof IFluidBlock || blockState.getBlock() instanceof BlockLiquid)) {
-                            world.setBlockState(borderPos, Block.getBlockFromItem(any.get().getItem()).getStateFromMeta(any.get().getMetadata()));
-                            any.get().shrink(1);
-                        }
-                    }
-                }
+            if (!getJunkSupply().getHandler().stream().allMatch(ItemStack::isEmpty)) {
+                buildWalls(level, y);
             }
         }
 
         // Recheck to confirm everything is clear, then deactivate the quarry if it is.
-        List<BlockPos> stairBlockPositions = stairPositions.stream().map(MutablePair::getLeft).collect(Collectors.toList());
-        for (BlockPos p : BlockPos.getAllInBox(min, new BlockPos(max.getX(), pos.getY() + 32, max.getZ()))) {
-            if (stairBlockPositions.contains(p))
-                continue;
-
-            if (isStateValid(p, world.getBlockState(p))) {
-                cursor = p;
+        Set<BlockPos> stairs = new HashSet<>();
+        stairPositions.forEach(stair -> stairs.add(stair.pos));
+        for (BlockPos p : BlockPos.betweenClosed(min, new BlockPos(max.getX(), worldPosition.getY() + 32, max.getZ()))) {
+            if (!stairs.contains(p) && isStateValid(p, level.getBlockState(p))) {
+                cursor = p.immutable();
                 return;
             }
         }
-        world.setBlockState(pos, world.getBlockState(pos).withProperty(BlockBeamQuarry.ACTIVE, false));
-        ForgeChunkManager.Ticket ticket = ForgeChunkManager.requestTicket(TeckleMod.INSTANCE, world, ForgeChunkManager.Type.NORMAL);
-        for (ChunkPos chunkPos : chunksInBounds()) {
-            ForgeChunkManager.unforceChunk(ticket, chunkPos);
-        }
+        setActive(false);
     }
 
-    private boolean isNegative(int i) {
-        return i < 0;
+    private void buildWalls(ServerLevel level, int y) {
+        // Place stairs
+        for (StairPosition stair : stairPositions) {
+            if (stair.pos.getY() >= y && !stair.placed) {
+                stair.placed = placeJunk(level, stair.pos);
+            }
+        }
+
+        // Fill any fluids in the walls
+        if (y - 1 > level.getMinY()) {
+            for (BlockPos borderPos : getBorderPositions(y - 1)) {
+                if (level.getBlockState(borderPos).getBlock() instanceof LiquidBlock) {
+                    placeJunk(level, borderPos);
+                }
+            }
+        }
     }
 
     public ItemStack tryPush(ItemStack stack) {
         IWorldNetworkAssistant<ItemStack> networkAssistant = getNetworkAssistant(ItemStack.class);
-        if (!stack.isEmpty())
-            stack = networkAssistant.insertData((WorldNetworkEntryPoint) leftNetworkTile.getNode(),
-                    pos.offset(getFacing().getOpposite().rotateYCCW()), stack, ImmutableMap.of(), false, false);
-        if (!stack.isEmpty())
-            stack = networkAssistant.insertData((WorldNetworkEntryPoint) rightNetworkTile.getNode(),
-                    pos.offset(getFacing().getOpposite().rotateY()), stack, ImmutableMap.of(), false, false);
+        for (NetworkTileBeamQuarry tile : new NetworkTileBeamQuarry[]{getLeftNetworkTile(), getRightNetworkTile()}) {
+            if (!stack.isEmpty() && tile.getNode() != null) {
+                stack = networkAssistant.insertData((WorldNetworkEntryPoint) tile.getNode(),
+                        worldPosition.relative(tile.getCapabilityFace()), stack, Map.of(), false, false);
+            }
+        }
         return stack;
     }
 
@@ -374,19 +340,28 @@ public class TileBeamQuarry extends TileNetworkMember implements ITickable, IEle
      * @param state the state to check.
      * @return true if the state can be mined, false otherwise.
      */
-    public boolean isStateValid(BlockPos pos, IBlockState state) {
-        return state.getBlock() != Blocks.AIR && state.getBlockHardness(world, pos) > 0;
+    public boolean isStateValid(BlockPos pos, BlockState state) {
+        return !state.isAir() && state.getDestroySpeed(level, pos) > 0;
     }
 
     /**
-     * Checks if the quarry is currently active with power.
-     *
-     * @return true if the quarry can run, false otherwise.
+     * @return true if the quarry has been started.
      */
     public boolean isActive() {
-        if (world.getBlockState(pos).getBlock() == TeckleObjects.blockBeamQuarry)
-            return world.getBlockState(pos).getValue(BlockBeamQuarry.ACTIVE);
-        return false;
+        return getBlockState().getValue(BlockBeamQuarry.ACTIVE);
+    }
+
+    public void setActive(boolean active) {
+        level.setBlockAndUpdate(worldPosition, getBlockState().setValue(BlockBeamQuarry.ACTIVE, active));
+        setChunksForced(active);
+    }
+
+    private void setChunksForced(boolean forced) {
+        if (level instanceof ServerLevel serverLevel && !min.equals(max)) {
+            for (ChunkPos chunkPos : chunksInBounds()) {
+                TICKETS.forceChunk(serverLevel, worldPosition, chunkPos.x(), chunkPos.z(), forced, false);
+            }
+        }
     }
 
     /**
@@ -396,25 +371,14 @@ public class TileBeamQuarry extends TileNetworkMember implements ITickable, IEle
      * @param max the maximum position mining will be restricted in.
      */
     private void setBounds(BlockPos min, BlockPos max) {
-        ForgeChunkManager.Ticket ticket = ForgeChunkManager.requestTicket(TeckleMod.INSTANCE, world, ForgeChunkManager.Type.NORMAL);
-        if (!this.min.equals(this.max)) {
-            for (ChunkPos chunkPos : chunksInBounds()) {
-                ForgeChunkManager.unforceChunk(ticket, chunkPos);
-            }
-        }
-
+        setChunksForced(false);
         this.min = min;
         this.max = max;
-        this.setCursor(min.add(new Vec3i(0, 32, 0)));
-
-        for (ChunkPos chunkPos : chunksInBounds()) {
-            ForgeChunkManager.forceChunk(ticket, chunkPos);
-        }
-
-        if (!world.isRemote) {
-            new TileUpdateMessage(world, pos).sendToAllWatching(this);
-        }
+        this.cursor = min.above(32);
+        setChunksForced(isActive());
         generateStairPositions();
+        setChanged();
+        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
     }
 
     /**
@@ -430,180 +394,84 @@ public class TileBeamQuarry extends TileNetworkMember implements ITickable, IEle
     }
 
     private void generateStairPositions() {
-        if (world.isRemote)
-            return;
-
         stairPositions.clear();
-        BlockPos currentPos = pos.offset(getFacing().getOpposite()).subtract(new Vec3i(0, 1, 0));
-        EnumFacing offsetFace = getFacing().rotateY();
-        int xMin, xMax;
-        int zMin, zMax;
-        xMin = this.min.getX() < this.max.getX() ? this.min.getX() : this.max.getX();
-        xMax = this.min.getX() < this.max.getX() ? this.max.getX() : this.min.getX();
-        zMin = this.min.getZ() < this.max.getZ() ? this.min.getZ() : this.max.getZ();
-        zMax = this.min.getZ() < this.max.getZ() ? this.max.getZ() : this.min.getZ();
+        BlockPos currentPos = worldPosition.relative(getFacing().getOpposite()).below();
+        Direction offsetFace = getFacing().getClockWise();
+        int xMin = Math.min(min.getX(), max.getX()), xMax = Math.max(min.getX(), max.getX());
+        int zMin = Math.min(min.getZ(), max.getZ()), zMax = Math.max(min.getZ(), max.getZ());
 
-        for (int y = pos.getY() - 1; y > 0; y--) {
-            stairPositions.add(0, new MutablePair<>(currentPos, false));
-            BlockPos offsetPos = currentPos.offset(offsetFace);
-            if (offsetFace.getAxis() == EnumFacing.Axis.X) {
-                if (offsetPos.getX() > xMax || offsetPos.getX() < xMin) {
-                    offsetFace = offsetFace.rotateY();
-                }
-            } else {
-                if (offsetPos.getZ() > zMax || offsetPos.getZ() < zMin) {
-                    offsetFace = offsetFace.rotateY();
-                }
-            }
-            currentPos = currentPos.offset(offsetFace);
-            currentPos = new BlockPos(currentPos.getX(), y, currentPos.getZ());
+        for (int y = worldPosition.getY() - 1; y > level.getMinY(); y--) {
+            stairPositions.add(0, new StairPosition(currentPos));
+            offsetFace = turnAtEdge(currentPos, offsetFace, xMin, xMax, zMin, zMax);
+            currentPos = currentPos.relative(offsetFace).atY(y);
         }
     }
 
-    private List<BlockPos> getBorderPositions(int yLevel) {
-        List<BlockPos> out = Lists.newArrayList();
-        BlockPos currentPos = new BlockPos(pos.getX(), yLevel, pos.getZ());
-        EnumFacing offsetFace = getFacing().rotateY();
-        int xMin, xMax;
-        int zMin, zMax;
-        xMin = (this.min.getX() < this.max.getX() ? this.min.getX() : this.max.getX()) - 1;
-        xMax = (this.min.getX() < this.max.getX() ? this.max.getX() : this.min.getX()) + 1;
-        zMin = (this.min.getZ() < this.max.getZ() ? this.min.getZ() : this.max.getZ()) - 1;
-        zMax = (this.min.getZ() < this.max.getZ() ? this.max.getZ() : this.min.getZ()) + 1;
+    private static Direction turnAtEdge(BlockPos pos, Direction face, int xMin, int xMax, int zMin, int zMax) {
+        BlockPos offsetPos = pos.relative(face);
+        boolean outside = face.getAxis() == Direction.Axis.X
+                ? offsetPos.getX() > xMax || offsetPos.getX() < xMin
+                : offsetPos.getZ() > zMax || offsetPos.getZ() < zMin;
+        return outside ? face.getClockWise() : face;
+    }
 
-        int expectedSize = ((xMax - xMin + 1) + (zMax - zMin + 1)) * 2;
+    private Set<BlockPos> getBorderPositions(int yLevel) {
+        int xMin = Math.min(min.getX(), max.getX()) - 1, xMax = Math.max(min.getX(), max.getX()) + 1;
+        int zMin = Math.min(min.getZ(), max.getZ()) - 1, zMax = Math.max(min.getZ(), max.getZ()) + 1;
 
-        while (out.size() < expectedSize) {
-            out.add(0, currentPos);
-            BlockPos offsetPos = currentPos.offset(offsetFace);
-            if (offsetFace.getAxis() == EnumFacing.Axis.X) {
-                if (offsetPos.getX() > xMax || offsetPos.getX() < xMin) {
-                    offsetFace = offsetFace.rotateY();
-                }
-            } else {
-                if (offsetPos.getZ() > zMax || offsetPos.getZ() < zMin) {
-                    offsetFace = offsetFace.rotateY();
-                }
-            }
-            currentPos = currentPos.offset(offsetFace);
-            currentPos = new BlockPos(currentPos.getX(), yLevel, currentPos.getZ());
+        Set<BlockPos> positions = new HashSet<>();
+        for (int x = xMin; x <= xMax; x++) {
+            positions.add(new BlockPos(x, yLevel, zMin));
+            positions.add(new BlockPos(x, yLevel, zMax));
         }
-
-        return out;
+        for (int z = zMin; z <= zMax; z++) {
+            positions.add(new BlockPos(xMin, yLevel, z));
+            positions.add(new BlockPos(xMax, yLevel, z));
+        }
+        return positions;
     }
 
     public void setDimensions(int left, int right, int forward) {
-        setDimensions(getFacing().getOpposite(), left, right, forward);
-    }
+        Direction direction = getFacing().getOpposite();
+        BlockPos basePos = worldPosition.relative(direction);
+        BlockPos min = basePos.relative(direction.getCounterClockWise(), left);
+        BlockPos max = basePos.relative(direction.getClockWise(), right).relative(direction, forward);
 
-    public void setDimensions(EnumFacing facing, int left, int right, int forward) {
-        BlockPos basePos = pos.offset(facing);
-        EnumFacing relativeLeft = facing.rotateYCCW();
-        EnumFacing relativeRight = facing.rotateY();
-        BlockPos min = basePos.offset(relativeLeft, left);
-        BlockPos max = basePos.offset(relativeRight, right);
-        max = max.offset(facing, forward);
-        this.setBounds(min, max);
         this.left = left;
         this.right = right;
         this.forward = forward;
+        this.setBounds(min, max);
     }
 
-    @Override
-    public NBTTagCompound getUpdateTag() {
-        return this.writeToNBT(new NBTTagCompound());
-    }
+    public List<ChunkPos> chunksInBounds() {
+        ChunkPos first = ChunkPos.containing(new BlockPos(Math.min(min.getX(), max.getX()) - 1, 0, Math.min(min.getZ(), max.getZ()) - 1));
+        ChunkPos last = ChunkPos.containing(new BlockPos(Math.max(min.getX(), max.getX()) + 1, 0, Math.max(min.getZ(), max.getZ()) + 1));
 
-    @Nullable
-    @Override
-    public SPacketUpdateTileEntity getUpdatePacket() {
-        return new SPacketUpdateTileEntity(pos, 0, getUpdateTag());
-    }
-
-    @Override
-    public void handleUpdateTag(NBTTagCompound tag) {
-        this.readFromNBT(tag);
-
-        this.particlePositions = Lists.newArrayList();
-        Iterable<BlockPos> allInBox = BlockPos.getAllInBox(min.add(0, -min.getY(), 0), max.add(0, -max.getY(), 0));
-        for (BlockPos inBox : allInBox) {
-            BlockPos topSolidOrLiquidBlock = world.getTopSolidOrLiquidBlock(inBox);
-            this.particlePositions.add(topSolidOrLiquidBlock);
-        }
-    }
-
-    @Override
-    public void onDataPacket(NetworkManager net, SPacketUpdateTileEntity pkt) {
-        this.readFromNBT(pkt.getNbtCompound());
-    }
-
-    public boolean isUsableByPlayer(EntityPlayer player) {
-        return this.world.getTileEntity(this.pos) == this && player.getDistanceSq((double) this.pos.getX() + 0.5D, (double) this.pos.getY() + 0.5D, (double) this.pos.getZ() + 0.5D) <= 64.0D;
-    }
-
-    @Override
-    public Object getServerElement(EntityPlayer player) {
-        return new ContainerBeamQuarry(this, player);
-    }
-
-    @Override
-    public Object getClientElement(EntityPlayer player) {
-        return new GuiBeamQuarry(this, player);
-    }
-
-    public EnumFacing getFacing() {
-        if (world.isBlockLoaded(pos) && world.getBlockState(pos).getBlock() == TeckleObjects.blockBeamQuarry)
-            facing = world.getBlockState(pos).getValue(BlockBeamQuarry.FACING);
-        return facing;
-    }
-
-    @Override
-    public boolean hasCapability(@Nonnull Capability<?> capability, @Nullable EnumFacing capFace) {
-        if (capability == CapabilityItemHandler.ITEM_HANDLER_CAPABILITY || capability == CapabilityWorldNetworkTile.NETWORK_TILE_CAPABILITY) {
-            if (capFace == null)
-                return false;
-            EnumFacing facing = getFacing();
-            if (capFace == EnumFacing.UP || (facing != null && capFace.getAxis() == facing.rotateY().getAxis())) {
-                return true;
+        List<ChunkPos> chunkPositions = new ArrayList<>();
+        for (int x = first.x(); x <= last.x(); x++) {
+            for (int z = first.z(); z <= last.z(); z++) {
+                chunkPositions.add(new ChunkPos(x, z));
             }
         }
-        if (capability == CapabilityEnergy.ENERGY && capFace != null && capFace != getFacing().getOpposite())
-            return true;
-        return super.hasCapability(capability, facing);
+        return chunkPositions;
     }
 
-    @Nullable
-    @Override
-    public <T> T getCapability(@Nonnull Capability<T> capability, @Nullable EnumFacing facing) {
-        if (facing != null) {
-            if (capability == CapabilityItemHandler.ITEM_HANDLER_CAPABILITY) {
-                if (facing == EnumFacing.UP) {
-                    return (T) junkSupply.getHandler();
-                } else if (facing.getAxis() == getFacing().rotateY().getAxis()) {
-                    return (T) bufferData.getHandler();
-                }
-            } else if (capability == CapabilityWorldNetworkTile.NETWORK_TILE_CAPABILITY) {
-                if (facing == EnumFacing.UP) {
-                    return (T) topNetworkTile;
-                } else if (facing == getFacing().getOpposite().rotateY()) {
-                    return (T) rightNetworkTile;
-                } else if (facing == getFacing().getOpposite().rotateYCCW()) {
-                    return (T) leftNetworkTile;
-                }
-            } else if (capability == CapabilityEnergy.ENERGY) {
-                if (facing != getFacing().getOpposite())
-                    return (T) energyStorage;
-            }
+    /**
+     * Shows the border of the quarry area while it's stopped.
+     */
+    private void showBounds() {
+        if (isActive() || min.equals(max) || level.getGameTime() % 3 != 0)
+            return;
+
+        for (BlockPos inBox : BlockPos.betweenClosed(min, max)) {
+            BlockPos surface = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, inBox);
+            level.addAlwaysVisibleParticle(DustParticleOptions.REDSTONE, true,
+                    surface.getX() + 0.5, surface.getY(), surface.getZ() + 0.5, 0, 0, 0);
         }
-        return super.getCapability(capability, facing);
     }
 
     public BlockPos getCursor() {
         return cursor;
-    }
-
-    public void setCursor(BlockPos cursor) {
-        this.cursor = cursor;
     }
 
     public BlockPos getMin() {
@@ -614,20 +482,78 @@ public class TileBeamQuarry extends TileNetworkMember implements ITickable, IEle
         return max;
     }
 
-    public List<ChunkPos> chunksInBounds() {
-        List<ChunkPos> chunkPositions = Lists.newArrayList();
-        int xMin, xMax;
-        int zMin, zMax;
-        xMin = (this.min.getX() < this.max.getX() ? this.min.getX() : this.max.getX()) - 1;
-        xMax = (this.min.getX() < this.max.getX() ? this.max.getX() : this.min.getX()) + 1;
-        zMin = (this.min.getZ() < this.max.getZ() ? this.min.getZ() : this.max.getZ()) - 1;
-        zMax = (this.min.getZ() < this.max.getZ() ? this.max.getZ() : this.min.getZ()) + 1;
-        for (BlockPos blockPos : BlockPos.getAllInBox(new BlockPos(xMin, 0, zMin), new BlockPos(xMax, 0, zMax))) {
-            if (chunkPositions.contains(new ChunkPos(blockPos)))
-                continue;
+    public boolean isUsableByPlayer(Player player) {
+        return level.getBlockEntity(worldPosition) == this
+                && player.distanceToSqr(worldPosition.getX() + 0.5D, worldPosition.getY() + 0.5D, worldPosition.getZ() + 0.5D) <= 64.0D;
+    }
 
-            chunkPositions.add(new ChunkPos(blockPos));
+    @Override
+    public Component getDisplayName() {
+        return getBlockState().getBlock().getName();
+    }
+
+    @Override
+    public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player player) {
+        return new ContainerBeamQuarry(containerId, inventory, this);
+    }
+
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        super.preRemoveSideEffects(pos, state);
+        setChunksForced(false);
+        junkTypes.stream().filter(stack -> !stack.isEmpty()).forEach(stack -> Block.popResource(level, pos, stack.copy()));
+        removePoolEntry(getBufferData());
+        removePoolEntry(getJunkSupply());
+    }
+
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return saveCustomOnly(registries);
+    }
+
+    @Override
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        this.min = input.read("min", BlockPos.CODEC).orElse(worldPosition);
+        this.max = input.read("max", BlockPos.CODEC).orElse(worldPosition);
+        this.cursor = input.read("cursor", BlockPos.CODEC).orElse(worldPosition);
+        this.left = input.getIntOr("left", 0);
+        this.right = input.getIntOr("right", 0);
+        this.forward = input.getIntOr("forward", 0);
+        this.energyStorage.deserialize(input.childOrEmpty("energyStorage"));
+        this.junkTypes.deserialize(input.childOrEmpty("junkTypes"));
+        this.bufferID = input.read("buffer", UUIDUtil.CODEC).orElse(this.bufferID);
+        this.junkSupplyID = input.read("junkSupply", UUIDUtil.CODEC).orElse(this.junkSupplyID);
+    }
+
+    @Override
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        output.store("min", BlockPos.CODEC, min);
+        output.store("max", BlockPos.CODEC, max);
+        output.store("cursor", BlockPos.CODEC, cursor);
+        output.putInt("left", left);
+        output.putInt("right", right);
+        output.putInt("forward", forward);
+        energyStorage.serialize(output.child("energyStorage"));
+        junkTypes.serialize(output.child("junkTypes"));
+        if (bufferID != null)
+            output.store("buffer", UUIDUtil.CODEC, bufferID);
+        if (junkSupplyID != null)
+            output.store("junkSupply", UUIDUtil.CODEC, junkSupplyID);
+    }
+
+    private static final class StairPosition {
+        private final BlockPos pos;
+        private boolean placed;
+
+        private StairPosition(BlockPos pos) {
+            this.pos = pos;
         }
-        return chunkPositions;
     }
 }

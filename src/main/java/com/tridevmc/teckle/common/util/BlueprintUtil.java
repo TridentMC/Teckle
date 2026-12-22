@@ -1,97 +1,48 @@
 package com.tridevmc.teckle.common.util;
 
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.inventory.Container;
-import net.minecraft.inventory.InventoryCrafting;
-import net.minecraft.inventory.ItemStackHelper;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.crafting.CraftingManager;
-import net.minecraft.item.crafting.IRecipe;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.NonNullList;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.world.World;
-import net.minecraftforge.common.util.Constants;
+import com.tridevmc.teckle.common.TeckleObjects;
+import com.tridevmc.teckle.common.item.BlueprintData;
+import net.minecraft.core.NonNullList;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
 
+import java.util.List;
 import java.util.Optional;
 
 public class BlueprintUtil {
 
-    public static void setInventoryOfBlueprint(ItemStack stack, NonNullList<ItemStack> inventory, World world) {
+    public static void setInventoryOfBlueprint(ItemStack stack, List<ItemStack> inventory, ServerLevel level) {
         if (stack.isEmpty())
             return;
-        if (!stack.hasTagCompound())
-            stack.setTagCompound(new NBTTagCompound());
-        NBTTagCompound tag = stack.getTagCompound();
-        NBTTagCompound templateData = new NBTTagCompound();
-        ItemStackHelper.saveAllItems(templateData, inventory);
-        tag.setTag("templateData", templateData);
 
-        Optional<String> s = getInventoryFromBlueprint(stack)
-                .map(inv -> CraftingManager.findMatchingRecipe(inv, world))
-                .map(IRecipe::getRegistryName)
-                .map(ResourceLocation::toString);
-        if (s.isPresent())
-            tag.setString("recipeId", s.get());
-        else
-            tag.removeTag("recipeId");
+        CraftingInput input = CraftingInput.of(3, 3, inventory);
+        Optional<ItemStackTemplate> result = level.recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, level)
+                .map(holder -> holder.value().assemble(input))
+                .filter(output -> !output.isEmpty())
+                .map(ItemStackTemplate::fromNonEmptyStack);
+
+        stack.set(TeckleObjects.blueprintData.get(), new BlueprintData(ItemContainerContents.fromItems(inventory), result));
     }
 
     public static NonNullList<ItemStack> getListFromBlueprint(ItemStack stack) {
         NonNullList<ItemStack> templates = NonNullList.withSize(9, ItemStack.EMPTY);
-        if (!isBlueprintValid(stack))
-            return templates;
+        BlueprintData data = stack.get(TeckleObjects.blueprintData.get());
+        if (data != null)
+            data.ingredients().copyInto(templates);
 
-        NBTTagCompound tag = stack.getTagCompound();
-
-        if (tag.hasKey("templateData", Constants.NBT.TAG_COMPOUND)) {
-            ItemStackHelper.loadAllItems(tag.getCompoundTag("templateData"), templates);
-        }
         return templates;
     }
-    public static Optional<InventoryCrafting> getInventoryFromBlueprint(ItemStack stack) {
-        if (!isBlueprintValid(stack))
-            return Optional.empty();
 
-        NBTTagCompound tag = stack.getTagCompound();
-
-        if (tag.hasKey("templateData", Constants.NBT.TAG_COMPOUND)) {
-            NonNullList<ItemStack> templates = NonNullList.withSize(9, ItemStack.EMPTY);
-            ItemStackHelper.loadAllItems(tag.getCompoundTag("templateData"), templates);
-
-            InventoryCrafting templateGrid = new InventoryCrafting(new Container() {
-                @Override
-                public boolean canInteractWith(EntityPlayer playerIn) {
-                    return false;
-                }
-            }, 3, 3);
-            for (int i = 0; i < templates.size(); i++) {
-                templateGrid.setInventorySlotContents(i, templates.get(i).copy());
-            }
-
-            return Optional.of(templateGrid);
-        }
-        return Optional.empty();
-    }
-
-    public static Optional<IRecipe> getRecipeFromBlueprint(ItemStack stack, World world) {
-        if (!isBlueprintValid(stack))
-            return Optional.empty();
-
-        NBTTagCompound tag = stack.getTagCompound();
-
-        IRecipe recipe = null;
-
-        if (tag.hasKey("recipeId", Constants.NBT.TAG_STRING)) {
-            recipe = CraftingManager.getRecipe(new ResourceLocation(tag.getString("recipeId")));
-        }
-        if (recipe == null) {
-            recipe = getInventoryFromBlueprint(stack).map(inv -> CraftingManager.findMatchingRecipe(inv, world)).orElse(null);
-        }
-        return Optional.ofNullable(recipe);
+    public static ItemStack getResultFromBlueprint(ItemStack stack) {
+        BlueprintData data = stack.get(TeckleObjects.blueprintData.get());
+        return data == null ? ItemStack.EMPTY : data.result().map(ItemStackTemplate::create).orElse(ItemStack.EMPTY);
     }
 
     public static boolean isBlueprintValid(ItemStack stack) {
-        return !stack.isEmpty() && stack.hasTagCompound();
+        return !stack.isEmpty() && stack.has(TeckleObjects.blueprintData.get());
     }
 }

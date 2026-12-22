@@ -17,30 +17,26 @@
 package com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode;
 
 import com.tridevmc.teckle.common.tile.sortingmachine.TileSortingMachine;
-import net.minecraftforge.common.util.INBTSerializable;
+import net.minecraft.nbt.CompoundTag;
+import org.joml.Vector2i;
 
-import javax.vecmath.Point2i;
-import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
 
-public abstract class PullMode implements INBTSerializable {
+public abstract class PullMode {
 
-    public static final ArrayList<Class<? extends PullMode>> PULL_MODES;
+    /**
+     * All of the pull modes, the index of a mode is its id.
+     */
+    public static final List<Supplier<PullMode>> PULL_MODES = List.of(PullModeSingleStep::new, PullModeSingleSweep::new, PullModeAuto::new);
 
-    public static final Class<? extends PullMode> SINGLE_STEP = PullModeSingleStep.class;
-    public static final Class<? extends PullMode> SINGLE_SWEEP = PullModeSingleSweep.class;
-    public static final Class<? extends PullMode> AUTOMATIC = PullModeAuto.class;
-
-
-    static {
-        PULL_MODES = new ArrayList<>();
-
-        PULL_MODES.add(0, SINGLE_STEP);
-        PULL_MODES.add(1, SINGLE_SWEEP);
-        PULL_MODES.add(2, AUTOMATIC);
-    }
+    public static final int SINGLE_STEP = 0;
+    public static final int SINGLE_SWEEP = 1;
+    public static final int AUTOMATIC = 2;
 
     private final int id, x, y;
     private final String unlocalizedName;
+
     private boolean paused;
 
     public PullMode(int id, int x, int y, String unlocalizedName) {
@@ -48,6 +44,10 @@ public abstract class PullMode implements INBTSerializable {
         this.x = x;
         this.y = y;
         this.unlocalizedName = unlocalizedName;
+    }
+
+    public static PullMode create(int id) {
+        return PULL_MODES.get(id >= 0 && id < PULL_MODES.size() ? id : SINGLE_STEP).get();
     }
 
     public int getID() {
@@ -58,8 +58,8 @@ public abstract class PullMode implements INBTSerializable {
         return unlocalizedName;
     }
 
-    public Point2i textureOffset() {
-        return new Point2i(x, y);
+    public Vector2i textureOffset() {
+        return new Vector2i(x, y);
     }
 
     public boolean isPaused() {
@@ -78,5 +78,11 @@ public abstract class PullMode implements INBTSerializable {
 
     public abstract void onTick(TileSortingMachine sortingMachine);
 
+    public void save(CompoundTag tag) {
+        tag.putBoolean("isPaused", isPaused());
+    }
 
+    public void load(CompoundTag tag) {
+        this.paused = tag.getBooleanOr("isPaused", false);
+    }
 }

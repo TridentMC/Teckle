@@ -16,33 +16,29 @@
 
 package com.tridevmc.teckle.common.tile.inv;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.NonNullList;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.ItemStackHandler;
+import com.tridevmc.teckle.common.helper.ItemHandlers;
+import net.minecraft.core.NonNullList;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.transfer.RangedResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 
-import javax.annotation.Nonnull;
 import java.util.function.BiPredicate;
 import java.util.stream.Stream;
 
-public class AdvancedItemStackHandler extends ItemStackHandler {
+public class AdvancedItemStackHandler extends ItemStacksResourceHandler {
 
     public BiPredicate<Integer, ItemStack> insertCheck = (integer, stack) -> true;
     public IContentChangeListener changeListener = slot -> {/*NOOP*/};
     public ISlotLimit slotLimit = slot -> 64;
 
-    public AdvancedItemStackHandler(int i) {
-        super(i);
+    public AdvancedItemStackHandler(int size) {
+        super(size);
     }
 
-    /**
-     * Resets this handler to default settings, also clears all stacks.
-     *
-     * @param size the new size.
-     * @return this handler.
-     */
     public AdvancedItemStackHandler reset(int size) {
-        this.stacks = NonNullList.withSize(size, ItemStack.EMPTY);
+        this.setStacks(NonNullList.withSize(size, ItemStack.EMPTY));
         this.changeListener = slot -> {/*NOOP*/};
         this.slotLimit = slot -> 64;
         this.insertCheck = (integer, stack) -> true;
@@ -64,98 +60,71 @@ public class AdvancedItemStackHandler extends ItemStackHandler {
         return this;
     }
 
-    @Nonnull
     @Override
-    public ItemStack insertItem(int slot, @Nonnull ItemStack stack, boolean simulate) {
-        if (insertCheck.test(slot, stack))
-            return super.insertItem(slot, stack, simulate);
-        else
-            return stack;
+    public boolean isValid(int index, ItemResource resource) {
+        return this.insertCheck.test(index, resource.toStack());
     }
 
-    public boolean canInsertItem(@Nonnull ItemStack stack) {
-        for (int i = 0; i < getSlots(); i++) {
-            if (insertItem(i, stack, true).isEmpty())
+    @Override
+    protected int getCapacity(int index, ItemResource resource) {
+        int limit = this.slotLimit.slotLimit(index);
+        return resource.isEmpty() ? limit : Math.min(limit, resource.getMaxStackSize());
+    }
+
+    @Override
+    protected void onContentsChanged(int index, ItemStack previousContents) {
+        this.changeListener.onContentChange(index);
+    }
+
+    public int getSlots() {
+        return this.size();
+    }
+
+    /**
+     * The live stack in the slot, call {@link #setStackInSlot} after changing it.
+     */
+    public ItemStack getStackInSlot(int slot) {
+        return this.stacks.get(slot);
+    }
+
+    public void setStackInSlot(int slot, ItemStack stack) {
+        this.set(slot, ItemResource.of(stack), stack.getCount());
+    }
+
+    public int getSlotLimit(int slot) {
+        return this.slotLimit.slotLimit(slot);
+    }
+
+    public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+        return ItemHandlers.insert(this, slot, stack, simulate);
+    }
+
+    public ItemStack extractItem(int slot, int amount, boolean simulate) {
+        return ItemHandlers.extract(this, slot, amount, simulate);
+    }
+
+    public boolean canInsertItem(ItemStack stack) {
+        for (int i = 0; i < this.getSlots(); i++) {
+            if (this.insertItem(i, stack, true).isEmpty())
                 return true;
         }
         return false;
     }
 
     /**
-     * Attempt to insert all of the items provided and no less, if it's unable to fit everything the original stack will be returned.
-     * <p>
-     * Parameters are the same as normal insertItem.
+     * Inserts the whole stack, spread over as many slots as needed, or nothing.
      */
-    public ItemStack insertItem(@Nonnull ItemStack stack, boolean simulate) {
-        ItemStack remaining = stack.copy();
-        for (int i = 0; i < getSlots(); i++) {
-            if (remaining.isEmpty())
-                break;
-            remaining = insertItem(i, remaining, true);
-        }
-
+    public ItemStack insertItem(ItemStack stack, boolean simulate) {
+        ItemStack remaining = ItemHandlers.insert(this, stack, true);
         if (remaining.isEmpty() && !simulate) {
-            remaining = stack.copy();
-            for (int i = 0; i < getSlots(); i++) {
-                if (remaining.isEmpty())
-                    break;
-                remaining = insertItem(i, remaining, simulate);
-            }
+            remaining = ItemHandlers.insert(this, stack, false);
         }
 
         return remaining;
     }
 
-    @Override
-    protected void onContentsChanged(int slot) {
-        changeListener.onContentChange(slot);
-        super.onContentsChanged(slot);
-    }
-
-    @Override
-    public int getSlotLimit(int slot) {
-        return slotLimit.slotLimit(slot);
-    }
-
-    public IItemHandler subHandler(int startSlot, int size) {
-        return new IItemHandler() {
-            @Override
-            public int getSlots() {
-                return size;
-            }
-
-            @Nonnull
-            @Override
-            public ItemStack getStackInSlot(int slot) {
-                checkSlot(slot);
-                return AdvancedItemStackHandler.this.getStackInSlot(slot + startSlot);
-            }
-
-            @Nonnull
-            @Override
-            public ItemStack insertItem(int slot, @Nonnull ItemStack stack, boolean simulate) {
-                checkSlot(slot);
-                return AdvancedItemStackHandler.this.insertItem(slot + startSlot, stack, simulate);
-            }
-
-            @Nonnull
-            @Override
-            public ItemStack extractItem(int slot, int amount, boolean simulate) {
-                checkSlot(slot);
-                return AdvancedItemStackHandler.this.extractItem(slot + startSlot, amount, simulate);
-            }
-
-            @Override
-            public int getSlotLimit(int slot) {
-                checkSlot(slot);
-                return AdvancedItemStackHandler.this.getSlotLimit(slot + startSlot);
-            }
-
-            private void checkSlot(int slot) {
-                if (slot < 0 || slot >= size)
-                    throw new RuntimeException("Slot " + slot + " not in valid range - [0," + size + ")");
-            }
-        };
+    public ResourceHandler<ItemResource> subHandler(int startSlot, int size) {
+        return RangedResourceHandler.of(this, startSlot, startSlot + size);
     }
 
     public Stream<ItemStack> stream() {
@@ -163,12 +132,12 @@ public class AdvancedItemStackHandler extends ItemStackHandler {
     }
 
     public NonNullList<ItemStack> getStacks() {
-        return stacks;
+        return this.stacks;
     }
 
     public AdvancedItemStackHandler copy() {
         AdvancedItemStackHandler advancedItemStackHandler = new AdvancedItemStackHandler(this.getSlots());
-        for (int i = 0; i < getSlots(); i++) {
+        for (int i = 0; i < this.getSlots(); i++) {
             advancedItemStackHandler.setStackInSlot(i, this.getStackInSlot(i).copy());
         }
 
@@ -182,5 +151,4 @@ public class AdvancedItemStackHandler extends ItemStackHandler {
     public interface ISlotLimit {
         int slotLimit(int slot);
     }
-
 }

@@ -20,43 +20,52 @@ import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
 import com.tridevmc.teckle.common.network.messages.clientbound.TravellerDataMessage;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 
-/**
- * A node used to add travellers to a network, handles initial endpoint finding, as well as finding new endpoints when one fails.
- */
+import java.util.function.BiPredicate;
+
 public class WorldNetworkEntryPoint extends WorldNetworkNode {
 
-    private WorldNetworkEndpoint endpoint = new WorldNetworkEndpoint(getNetwork(), getPosition(), getCapabilityFace()) {
+    private final WorldNetworkEndpoint endpoint = new WorldNetworkEndpoint(getNetwork(), getPosition(), getCapabilityFace()) {
         @Override
-        public boolean inject(WorldNetworkTraveller traveller, EnumFacing from) {
+        public boolean inject(WorldNetworkTraveller traveller, Direction from) {
             WorldNetworkTile networkTile = WorldNetworkEntryPoint.this.getNetworkTile();
             networkTile.acceptReturn(traveller, from);
             return true;
         }
     };
+    private Direction outputFace = Direction.DOWN;
 
-    private EnumFacing outputFace = EnumFacing.DOWN;
-
-    public WorldNetworkEntryPoint(IWorldNetwork network, BlockPos position, EnumFacing capabilityFace, EnumFacing outputFace) {
+    public WorldNetworkEntryPoint(IWorldNetwork network, BlockPos position, Direction capabilityFace, Direction outputFace) {
         this.setNetwork(network);
         this.setPosition(position);
         this.setCapabilityFace(capabilityFace);
         this.setOutputFace(outputFace);
-
         this.getEndpoint().setPosition(this.getPosition());
         this.getEndpoint().setNetwork(this.getNetwork());
     }
 
-    public WorldNetworkTraveller addTraveller(NBTTagCompound data, boolean send) {
+    @Override
+    public void setNetwork(IWorldNetwork network) {
+        super.setNetwork(network);
+        if (endpoint != null)
+            endpoint.setNetwork(network);
+    }
+
+    public WorldNetworkTraveller addTraveller(CompoundTag data, boolean send) {
+        return addTraveller(data, send, (node, face) -> true);
+    }
+
+    public WorldNetworkTraveller addTraveller(CompoundTag data, boolean send, BiPredicate<WorldNetworkNode, Direction> endpointPredicate) {
         WorldNetworkTraveller traveller = new WorldNetworkTraveller(this, data);
+        traveller.setEndpointPredicate(endpointPredicate);
+
         if (traveller.genInitialPath()) {
             getNetwork().registerTraveller(traveller, false);
             if (send) {
-                new TravellerDataMessage(TravellerDataMessage.Action.REGISTER, traveller, traveller.currentNode.getPosition(),
-                        traveller.previousNode.getPosition()).sendToAllWatching(getNetwork().getWorld(), getPosition());
+                new TravellerDataMessage(TravellerDataMessage.Action.REGISTER, traveller, true).sendToAllWatching(getNetwork().getLevel(), getPosition());
             }
             return traveller;
         }
@@ -64,11 +73,11 @@ public class WorldNetworkEntryPoint extends WorldNetworkNode {
         return WorldNetworkTraveller.NONE;
     }
 
-    public EnumFacing getOutputFace() {
+    public Direction getOutputFace() {
         return outputFace;
     }
 
-    public void setOutputFace(EnumFacing outputFace) {
+    public void setOutputFace(Direction outputFace) {
         this.outputFace = outputFace;
     }
 

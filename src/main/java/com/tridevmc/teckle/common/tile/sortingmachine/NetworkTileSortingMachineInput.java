@@ -1,41 +1,25 @@
 package com.tridevmc.teckle.common.tile.sortingmachine;
 
 import com.tridevmc.teckle.api.IWorldNetwork;
-import com.tridevmc.teckle.common.TeckleObjects;
-import com.tridevmc.teckle.common.block.BlockSortingMachine;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode.PullMode;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode.SortMode;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-
-import java.util.Objects;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.Level;
 
 public class NetworkTileSortingMachineInput extends NetworkTileSortingMachineBase {
 
-    public NetworkTileSortingMachineInput(World world, BlockPos pos, EnumFacing face) {
-        super(world, pos, face);
-    }
-
-    public NetworkTileSortingMachineInput(TileSortingMachine sortingMachine) {
-        super(sortingMachine.getWorld(), sortingMachine.getPos(), sortingMachine.getFacing().getOpposite());
-
-        this.filterData = sortingMachine.filterData;
-        this.bufferData = sortingMachine.bufferData;
-        this.filterID = sortingMachine.filterID;
-        this.bufferID = sortingMachine.bufferID;
+    public NetworkTileSortingMachineInput(Level level, BlockPos pos, Direction face) {
+        super(level, pos, face);
     }
 
     @Override
-    public EnumFacing getCapabilityFace() {
-        if (getWorld() != null && getWorld().isBlockLoaded(getPos())) {
-            IBlockState thisState = getWorld().getBlockState(getPos());
-            if (Objects.equals(thisState.getBlock(), TeckleObjects.blockSortingMachine)) {
-                setCapabilityFace(thisState.getValue(BlockSortingMachine.FACING).getOpposite());
-            }
+    public Direction getCapabilityFace() {
+        Direction facing = getMachineFacing();
+        if (facing != null) {
+            setCapabilityFace(facing.getOpposite());
         }
 
         return super.getCapabilityFace();
@@ -52,13 +36,13 @@ public class NetworkTileSortingMachineInput extends NetworkTileSortingMachineBas
     }
 
     @Override
-    public boolean isValidNetworkMember(IWorldNetwork network, EnumFacing side) {
-        return Objects.equals(side, getCapabilityFace());
+    public boolean isValidNetworkMember(IWorldNetwork network, Direction side) {
+        return side == getCapabilityFace();
     }
 
     @Override
-    public boolean canConnectTo(EnumFacing side) {
-        return Objects.equals(side, getCapabilityFace());
+    public boolean canConnectTo(Direction side) {
+        return side == getCapabilityFace();
     }
 
     @Override
@@ -67,8 +51,7 @@ public class NetworkTileSortingMachineInput extends NetworkTileSortingMachineBas
     }
 
     @Override
-    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, EnumFacing from) {
+    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, Direction from) {
         return getSortMode().canAcceptTraveller(this, traveller, from);
     }
-
 }

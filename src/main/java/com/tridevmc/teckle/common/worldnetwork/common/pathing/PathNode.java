@@ -17,18 +17,15 @@
 package com.tridevmc.teckle.common.worldnetwork.common.pathing;
 
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
-import net.minecraft.util.EnumFacing;
+import net.minecraft.core.Direction;
 
-/**
- * Used to store tagCompound about the usefulness of a node for making a path.
- */
 public class PathNode {
     public int cost;
     public PathNode from;
-    public EnumFacing faceFrom;
+    public Direction faceFrom;
     public WorldNetworkNode realNode;
 
-    public PathNode(PathNode from, WorldNetworkNode realNode, EnumFacing faceFrom) {
+    public PathNode(PathNode from, WorldNetworkNode realNode, Direction faceFrom) {
         this.from = from;
         this.realNode = realNode;
         this.cost = from != null ? from.cost + 1 : 0;

@@ -1,81 +1,89 @@
 package com.tridevmc.teckle.common.worldnetwork.common;
 
+import com.google.common.collect.BiMap;
+import com.google.common.collect.HashBiMap;
 import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
 import com.tridevmc.teckle.common.TeckleLog;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.registry.RegistryNamespaced;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.common.event.FMLInterModComms;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.Level;
+import net.neoforged.fml.InterModComms;
 
-import java.util.Objects;
+import javax.annotation.Nullable;
+import java.util.stream.Stream;
 
-/**
- * Handles all code related to the registration of Network Tiles, IMCs are forwarded here to be handled.
- */
 public class NetworkTileRegistry {
 
     // Kept private, use delegate methods.
-    private static RegistryNamespaced<ResourceLocation, Class<? extends WorldNetworkTile>> REGISTRY;
+    private static final BiMap<Identifier, Class<? extends WorldNetworkTile>> REGISTRY = HashBiMap.create();
 
-    public static void handleIMCEvent(FMLInterModComms.IMCEvent e) {
-        for (FMLInterModComms.IMCMessage msg : e.getMessages()) {
-            if (msg.isNBTMessage() && Objects.equals(msg.getNBTValue().getString("type"), "RegisterTile"))
-                parseIMCMessage(msg);
-        }
+    /**
+     * Registers tiles sent by other mods, the message is a CompoundTag with an "id" and a "class".
+     */
+    public static void handleIMCMessages(Stream<InterModComms.IMCMessage> messages) {
+        messages.forEach(NetworkTileRegistry::parseIMCMessage);
     }
 
-    private static void parseIMCMessage(FMLInterModComms.IMCMessage msg) {
-        NBTTagCompound receivedData = msg.getNBTValue();
-        ResourceLocation tileKey = new ResourceLocation(msg.getSender(), receivedData.getString("id"));
-        if (REGISTRY.containsKey(tileKey)) {
-            TeckleLog.warn("A mod attempted to register a network tile with the same id twice, it will be skipped.");
+    @SuppressWarnings("unchecked")
+    private static void parseIMCMessage(InterModComms.IMCMessage msg) {
+        if (!(msg.messageSupplier().get() instanceof CompoundTag receivedData))
             return;
-        }
+
+        Identifier tileKey = Identifier.fromNamespaceAndPath(msg.senderModId(), receivedData.getStringOr("id", ""));
+        String className = receivedData.getStringOr("class", "");
+
         Class<?> tileClass;
         try {
-            tileClass = Class.forName(receivedData.getString("class"));
-        } catch (ClassNotFoundException exception) {
-            TeckleLog.error("Attempted to register custom network tile from a mod with the id {}", msg.getSender());
-            TeckleLog.error("Failed to get class for network tile with name {}", receivedData.getString("class"));
-            exception.printStackTrace();
+            tileClass = Class.forName(className);
+        } catch (ClassNotFoundException e) {
+            TeckleLog.error("Failed to get class " + className + " for network tile " + tileKey, e);
             return;
         }
+
         if (!WorldNetworkTile.class.isAssignableFrom(tileClass)) {
-            TeckleLog.error("Tried to register a world network tile via IMC but received a class that does not extend WorldNetworkTile, it will be skipped. Mod: {}, Class: {}", msg.getSender(), tileClass.getName());
+            TeckleLog.error("Tried to register a world network tile via IMC but received a class that does not extend WorldNetworkTile, it will be skipped. Mod: {}, Class: {}", msg.senderModId(), tileClass.getName());
             return;
         }
 
         registerNetworkTile(tileKey, (Class<? extends WorldNetworkTile>) tileClass);
     }
 
-    public static void registerNetworkTile(ResourceLocation id, Class<? extends WorldNetworkTile> clazz) {
+    public static void registerNetworkTile(Identifier id, Class<? extends WorldNetworkTile> clazz) {
         TeckleLog.info("Registering a network tile with the following key {}", id);
-
-        try {
-            clazz.getConstructor(World.class, BlockPos.class, EnumFacing.class);
-        } catch (NoSuchMethodException e) {
-            TeckleLog.error("Tried to register a world network tile but received a class that does not have a constructor matching (World, BlockPos, EnumFacing), it will be skipped. Mod: {}, Class: {}", id.getNamespace(), clazz.getName());
+        if (REGISTRY.containsKey(id)) {
+            TeckleLog.warn("A mod attempted to register a network tile with the same id twice, it will be skipped.");
+            return;
         }
 
-        REGISTRY.putObject(id, clazz);
+        try {
+            clazz.getConstructor(Level.class, BlockPos.class, Direction.class);
+        } catch (NoSuchMethodException e) {
+            TeckleLog.error("Tried to register a world network tile but received a class that does not have a constructor matching (Level, BlockPos, Direction), it will be skipped. Mod: {}, Class: {}", id.getNamespace(), clazz.getName());
+            return;
+        }
+
+        REGISTRY.put(id, clazz);
     }
 
-    public static void registerNetworkTile(String modID, String tileID, Class<? extends WorldNetworkTile> clazz) {
-        registerNetworkTile(new ResourceLocation(modID, tileID), clazz);
+    @Nullable
+    public static WorldNetworkTile createNetworkTile(Identifier id, Level level, BlockPos pos, @Nullable Direction face) {
+        Class<? extends WorldNetworkTile> clazz = REGISTRY.get(id);
+        if (clazz == null) {
+            TeckleLog.error("Unknown network tile {}, it will be skipped.", id);
+            return null;
+        }
+
+        try {
+            return clazz.getConstructor(Level.class, BlockPos.class, Direction.class).newInstance(level, pos, face);
+        } catch (ReflectiveOperationException e) {
+            TeckleLog.error("Failed to instantiate " + clazz.getName() + ", the network tile will be skipped.", e);
+            return null;
+        }
     }
 
-    public static Class<? extends WorldNetworkTile> getNetworkTile(ResourceLocation id) {
-        return REGISTRY.getObject(id);
-    }
-
-    public static ResourceLocation getNetworkTileName(Class<? extends WorldNetworkTile> entry) {
-        return REGISTRY.getNameForObject(entry);
-    }
-
-    public static void setup() {
-        REGISTRY = new RegistryNamespaced<>();
+    public static Identifier getNetworkTileName(Class<? extends WorldNetworkTile> entry) {
+        return REGISTRY.inverse().get(entry);
     }
 }

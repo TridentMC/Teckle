@@ -1,54 +1,51 @@
 package com.tridevmc.teckle.common.tile.inv.pool;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.tridevmc.teckle.common.tile.inv.AdvancedItemStackHandler;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.world.item.ItemStack;
 
-import javax.annotation.Nullable;
+import java.util.List;
 import java.util.UUID;
 
-/**
- * Entry in the advancedhandler pool, used for serialization and deserialization. Stores the handler, the dimension,
- * the id, and the position in the world (if applicable)
- */
 public class AdvancedStackHandlerEntry {
 
-    @Nullable
-    private BlockPos pos;
+    public static final Codec<AdvancedStackHandlerEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+            UUIDUtil.CODEC.fieldOf("id").forGetter(AdvancedStackHandlerEntry::getId),
+            BlockPos.CODEC.fieldOf("pos").forGetter(AdvancedStackHandlerEntry::getPos),
+            ItemStack.OPTIONAL_CODEC.listOf().fieldOf("stacks").forGetter(e -> List.copyOf(e.getHandler().getStacks()))
+    ).apply(instance, AdvancedStackHandlerEntry::load));
 
-    private UUID id;
-    private int dimension;
-    private AdvancedItemStackHandler handler;
+    private final BlockPos pos;
+    private final UUID id;
+    private final AdvancedItemStackHandler handler;
 
-    public AdvancedStackHandlerEntry(UUID id, int dimension, BlockPos pos, AdvancedItemStackHandler handler) {
-        this(id, dimension, pos, handler, AdvancedStackHandlerPool.getPool(dimension));
+    public AdvancedStackHandlerEntry(UUID id, BlockPos pos, AdvancedItemStackHandler handler) {
+        this.id = id;
+        this.pos = pos;
+        this.handler = handler;
     }
 
-    public AdvancedStackHandlerEntry(UUID id, int dimension, BlockPos pos, AdvancedItemStackHandler handler, AdvancedStackHandlerPool pool) {
-        this.setPos(pos);
-        this.setId(id);
-        this.setDimension(dimension);
-        this.setHandler(handler);
-        pool.put(id, this);
+    private static AdvancedStackHandlerEntry load(UUID id, BlockPos pos, List<ItemStack> stacks) {
+        AdvancedItemStackHandler handler = new AdvancedItemStackHandler(stacks.size());
+        for (int i = 0; i < stacks.size(); i++) {
+            handler.getStacks().set(i, stacks.get(i).copy());
+        }
+        return new AdvancedStackHandlerEntry(id, pos, handler);
     }
 
-    public static AdvancedStackHandlerEntry create(AdvancedStackHandlerPool pool, NBTTagCompound tag) {
-        BlockPos pos = BlockPos.fromLong(tag.getLong("pos"));
-        AdvancedItemStackHandler handler = new AdvancedItemStackHandler(tag.getInteger("handlerSize"));
-        handler.deserializeNBT(tag.getCompoundTag("handler"));
-        return new AdvancedStackHandlerEntry(tag.getUniqueId("id"), tag.getInteger("dimension"), pos, handler, pool);
+    public BlockPos getPos() {
+        return pos;
     }
 
-    public NBTTagCompound serialize() {
-        NBTTagCompound tag = new NBTTagCompound();
+    public UUID getId() {
+        return id;
+    }
 
-        tag.setUniqueId("id", getId());
-        tag.setInteger("handlerSize", getHandler().getSlots());
-        tag.setTag("handler", getHandler().serializeNBT());
-        tag.setLong("pos", getPos().toLong());
-        tag.setInteger("dimension", getDimension());
-
-        return tag;
+    public AdvancedItemStackHandler getHandler() {
+        return handler;
     }
 
     @Override
@@ -56,41 +53,7 @@ public class AdvancedStackHandlerEntry {
         return "AdvancedStackHandlerEntry{" +
                 "pos=" + getPos() +
                 ", id=" + getId() +
-                ", dimension=" + getDimension() +
                 ", handler=" + getHandler() +
                 '}';
-    }
-
-    @Nullable
-    public BlockPos getPos() {
-        return pos;
-    }
-
-    public void setPos(@Nullable BlockPos pos) {
-        this.pos = pos;
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public void setId(UUID id) {
-        this.id = id;
-    }
-
-    public int getDimension() {
-        return dimension;
-    }
-
-    public void setDimension(int dimension) {
-        this.dimension = dimension;
-    }
-
-    public AdvancedItemStackHandler getHandler() {
-        return handler;
-    }
-
-    public void setHandler(AdvancedItemStackHandler handler) {
-        this.handler = handler;
     }
 }

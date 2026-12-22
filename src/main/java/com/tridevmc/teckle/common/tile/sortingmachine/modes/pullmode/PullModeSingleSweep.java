@@ -16,26 +16,24 @@
 
 package com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode;
 
-import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.tile.sortingmachine.TileSortingMachine;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode.SortModeFullMatchSelector;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode.SortModePartialMatchSelector;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.CompoundTag;
 
 public class PullModeSingleSweep extends PullMode {
+
     public int remainingSweeps = 0;
     public int selectorIncrementsRemaining = 0;
     public int coolDown = 4;
 
     public PullModeSingleSweep() {
-        super(1, 208, 42, "pullmode.singlesweep");
+        super(SINGLE_SWEEP, 208, 42, "pullmode.singlesweep");
     }
 
     @Override
     public void onPulse(TileSortingMachine sortingMachine) {
         remainingSweeps++;
-
         selectorIncrementsRemaining = 8 - sortingMachine.getSortMode().selectorPosition(sortingMachine);
     }
 
@@ -46,12 +44,8 @@ public class PullModeSingleSweep extends PullMode {
 
         // Quick check that this pull mode will work with our sort mode as this is only actually useful on a certain set of modes.
         // The UI should prevent this from happening so this is essentially just a sanity check.
-        if (sortingMachine.getSortMode().getClass() != SortModeFullMatchSelector.class || sortingMachine.getSortMode().getClass() != SortModePartialMatchSelector.class) {
-            try {
-                sortingMachine.setPullMode(PullMode.SINGLE_STEP.newInstance());
-            } catch (Exception e) {
-                TeckleLog.error("Failed to change pull mode due to incompatibility with sort mode.", e);
-            }
+        if (sortingMachine.getSortMode().getClass() != SortModeFullMatchSelector.class && sortingMachine.getSortMode().getClass() != SortModePartialMatchSelector.class) {
+            sortingMachine.setPullMode(PullMode.create(SINGLE_STEP));
             return;
         }
 
@@ -60,7 +54,6 @@ public class PullModeSingleSweep extends PullMode {
                 if (selectorIncrementsRemaining > 0) {
                     if (sortingMachine.getSortMode().pulse(sortingMachine, this)) {
                         selectorIncrementsRemaining = 8 - sortingMachine.getSortMode().selectorPosition(sortingMachine);
-
                         if (selectorIncrementsRemaining <= 0) {
                             remainingSweeps--;
                             selectorIncrementsRemaining = 8;
@@ -77,27 +70,18 @@ public class PullModeSingleSweep extends PullMode {
     }
 
     @Override
-    public NBTBase serializeNBT() {
-        NBTTagCompound tagCompound = new NBTTagCompound();
-        tagCompound.setInteger("cooldown", coolDown);
-        tagCompound.setInteger("remainingSweeps", remainingSweeps);
-        tagCompound.setInteger("selectorIncrementsRemaining", selectorIncrementsRemaining);
-        tagCompound.setBoolean("isPaused", isPaused());
-
-        return tagCompound;
+    public void save(CompoundTag tag) {
+        super.save(tag);
+        tag.putInt("cooldown", coolDown);
+        tag.putInt("remainingSweeps", remainingSweeps);
+        tag.putInt("selectorIncrementsRemaining", selectorIncrementsRemaining);
     }
 
     @Override
-    public void deserializeNBT(NBTBase nbt) {
-        NBTTagCompound tagCompound = (NBTTagCompound) nbt;
-        this.remainingSweeps = tagCompound.getInteger("remainingSweeps");
-        this.selectorIncrementsRemaining = tagCompound.getInteger("selectorIncrementsRemaining");
-        this.coolDown = tagCompound.getInteger("cooldown");
-
-        if (tagCompound.getBoolean("isPaused")) {
-            pause();
-        } else {
-            unpause();
-        }
+    public void load(CompoundTag tag) {
+        super.load(tag);
+        this.remainingSweeps = tag.getIntOr("remainingSweeps", 0);
+        this.selectorIncrementsRemaining = tag.getIntOr("selectorIncrementsRemaining", 0);
+        this.coolDown = tag.getIntOr("cooldown", coolDown);
     }
 }

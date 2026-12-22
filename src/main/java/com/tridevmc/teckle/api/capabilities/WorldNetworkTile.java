@@ -17,76 +17,57 @@
 package com.tridevmc.teckle.api.capabilities;
 
 import com.tridevmc.teckle.api.IWorldNetwork;
+import com.tridevmc.teckle.api.capabilities.impl.WorldNetworkAssistantHolder;
 import com.tridevmc.teckle.client.worldnetwork.DummyNetworkTraveller;
 import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.worldnetwork.common.NetworkTileRegistry;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
-import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Maps;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.common.util.INBTSerializable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
 import javax.annotation.Nullable;
-import java.lang.reflect.Constructor;
 import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
-/**
- * Used to store node data on tiles.
- */
-public abstract class WorldNetworkTile implements INBTSerializable<NBTTagCompound> {
-
-    protected EnumFacing capabilityFace;
-    private World world;
+public abstract class WorldNetworkTile {
+    protected Direction capabilityFace;
+    private Level level;
     private WorldNetworkNode node;
     private BlockPos pos;
-    private HashMap<NBTTagCompound, DummyNetworkTraveller> dummyTravellers = Maps.newHashMap();
+    private final Map<UUID, DummyNetworkTraveller> dummyTravellers = new HashMap<>();
 
-    /**
-     * WorldNetworkTile default constructor, you need to have a constructor with a world, position, and enumfacing to properly load.
-     *
-     * @param world the world the tile resides in.
-     * @param pos   the position of the tile.
-     * @param face  the face of the tile.
-     */
-    public WorldNetworkTile(World world, BlockPos pos, EnumFacing face) {
-        this.setWorld(world);
-        this.setPos(pos);
-        this.setCapabilityFace(face);
-        TeckleLog.debug("Created a network tile, {} {} {} {}", world, pos, face, false);
+    public WorldNetworkTile(Level level, BlockPos pos, @Nullable Direction face) {
+        this.level = level;
+        this.pos = pos;
+        this.capabilityFace = face;
+        TeckleLog.debug("Created a network tile, {} {} {}", level, pos, face);
     }
 
+    /**
+     * Recreates a network tile from data saved by {@link #serializeData}.
+     */
     @Nullable
-    public static WorldNetworkTile create(IWorldNetwork network, BlockPos pos, EnumFacing face, NBTTagCompound serializedData) {
-        ResourceLocation id = new ResourceLocation(serializedData.getString("id"));
-        Class<? extends WorldNetworkTile> tileClazz = NetworkTileRegistry.getNetworkTile(id);
-        WorldNetworkTile createdTile = null;
-        try {
-            Constructor<? extends WorldNetworkTile> constructor = tileClazz.getConstructor(World.class, BlockPos.class, EnumFacing.class);
-            createdTile = constructor.newInstance(network.getWorld(), pos, face);
-        } catch (NoSuchMethodException e) {
-            TeckleLog.error("Unable to find constructor with world parameter for {}, the network tile will not be created...", tileClazz.getName());
-            return null;
-        } catch (Exception e) {
-            TeckleLog.error("Failed to instantiate {}, the network tile will be skipped.", tileClazz.getName());
-            e.printStackTrace();
-            return null;
-        }
-        createdTile.deserializeData(serializedData);
+    public static WorldNetworkTile create(IWorldNetwork network, BlockPos pos, @Nullable Direction face, CompoundTag serializedData) {
+        Identifier id = Identifier.parse(serializedData.getStringOr("id", ""));
+        WorldNetworkTile createdTile = NetworkTileRegistry.createNetworkTile(id, network.getLevel(), pos, face);
+        if (createdTile != null)
+            createdTile.load(serializedData.getCompoundOrEmpty("ImplementationData"));
+
         return createdTile;
     }
 
-    public World getWorld() {
-        return world;
+    public Level getLevel() {
+        return level;
     }
 
-    public void setWorld(World world) {
-        this.world = world;
+    public void setLevel(Level level) {
+        this.level = level;
     }
 
     public BlockPos getPos() {
@@ -97,186 +78,84 @@ public abstract class WorldNetworkTile implements INBTSerializable<NBTTagCompoun
         this.pos = pos;
     }
 
-    /**
-     * Add client traveller, used for rendering.
-     *
-     * @param traveller
-     */
     public void addClientTraveller(DummyNetworkTraveller traveller) {
-        dummyTravellers.put(traveller.data, traveller);
+        dummyTravellers.put(WorldNetworkTraveller.getId(traveller.data), traveller);
     }
 
-    /**
-     * Remove client traveller by data, used for rendering.
-     *
-     * @param data
-     */
-    public void removeClientTraveller(NBTTagCompound data) {
-        if (dummyTravellers.containsKey(data))
-            dummyTravellers.remove(data);
+    public void removeClientTraveller(CompoundTag data) {
+        dummyTravellers.remove(WorldNetworkTraveller.getId(data));
     }
 
-    /**
-     * Get an immutable map of all the client travellers on this tile.
-     *
-     * @return a map of travellers.
-     */
-    public ImmutableMap<NBTTagCompound, DummyNetworkTraveller> getClientTravellers() {
-        return ImmutableMap.copyOf(dummyTravellers);
+    public Map<UUID, DummyNetworkTraveller> getClientTravellers() {
+        return dummyTravellers;
     }
 
-    /**
-     * Called after a network has been loaded from WorldSavedData, allows adding of missing nodes for endpoints and such.
-     *
-     * @param network
-     */
     public void networkReloaded(IWorldNetwork network) {
     }
 
-    /**
-     * Check if this tile can be added to a given network with a neighbour on a specified side.
-     *
-     * @param network the network to add to
-     * @param side    the direction of the neighbour that wants to add
-     * @return true if can be added false otherwise.
-     */
-    public boolean isValidNetworkMember(IWorldNetwork network, EnumFacing side) {
+    public boolean isValidNetworkMember(IWorldNetwork network, @Nullable Direction side) {
         return side == getOutputFace();
     }
 
-    /**
-     * Get the current node stored in this object.
-     *
-     * @return
-     */
     public WorldNetworkNode getNode() {
         return this.node;
     }
 
-    /**
-     * Set the stored node of this tile.
-     *
-     * @param node the node to set to.
-     */
     public void setNode(WorldNetworkNode node) {
         this.node = node;
     }
 
-    /**
-     * Create a new node for the given network, should ALWAYS be a new instance.
-     *
-     * @param network the network to create the node for.
-     * @return a new node.
-     */
     public abstract WorldNetworkNode createNode(IWorldNetwork network, BlockPos pos);
 
-    /**
-     * Check if the tile can accept a given traveller, DO NOT forward to your node.
-     * This is secondary validation for things that you store in your tile
-     *
-     * @param traveller the traveller to check.
-     * @param from      the direction the traveller is coming from
-     * @return true if accepted, false otherwise.
-     */
-    public abstract boolean canAcceptTraveller(WorldNetworkTraveller traveller, EnumFacing from);
+    public abstract boolean canAcceptTraveller(WorldNetworkTraveller traveller, Direction from);
 
-    /**
-     * Can this node be connected to from the given side?
-     *
-     * @param side the side to connect to.
-     * @return true if connections are possible, false otherwise.
-     */
-    public abstract boolean canConnectTo(EnumFacing side);
+    public abstract boolean canConnectTo(Direction side);
 
-    /**
-     * Handles a traveller being returned to this tile after all destinations have been attempted.
-     * Only relevant if this node is an entrypoint.
-     *
-     * @param traveller
-     * @param side
-     */
-    public void acceptReturn(WorldNetworkTraveller traveller, EnumFacing side) {
+    public void acceptReturn(WorldNetworkTraveller traveller, Direction side) {
     }
 
-    /**
-     * Determines if the network tile will be notified of nodes being added and removed from the network.
-     *
-     * @return true to listen for changes, false if no changes are received.
-     */
     public boolean listenToNetworkChange() {
         return false;
     }
 
-    /**
-     * Called when a node is added from the worldnetwork, only called if listenToNetworkChange is true.
-     *
-     * @param addedNode the node that was added.
-     */
     public void onNodeAdded(WorldNetworkNode addedNode) {
     }
 
-    /**
-     * Called when a node is removed from the worldnetwork, only called if listenToNetworkChange is true.
-     *
-     * @param removedNode the node that was removed.
-     */
     public void onNodeRemoved(WorldNetworkNode removedNode) {
     }
 
-    /**
-     * The output face of the tile, only applies to tiles that add things to networks.
-     *
-     * @return the output face of the tile, null if this doesn't output.
-     */
     @Nullable
-    public EnumFacing getOutputFace() {
+    public Direction getOutputFace() {
         return null;
     }
 
-    /**
-     * Get the face that this tile is associated with, should be equal to the face used in getCapability calls.
-     *
-     * @return the face used to get this tile from a capability
-     */
-    public EnumFacing getCapabilityFace() {
+    @Nullable
+    public Direction getCapabilityFace() {
         return capabilityFace;
     }
 
-    /**
-     * Set the capability face this tile is associated with, only used during instantiation.
-     *
-     * @param capabilityFace the new capability face.
-     */
-    public void setCapabilityFace(EnumFacing capabilityFace) {
+    public void setCapabilityFace(@Nullable Direction capabilityFace) {
         this.capabilityFace = capabilityFace;
     }
 
-    /**
-     * Get the tile entity at the position of this node.
-     *
-     * @return the tile entity at this position.
-     */
-    public TileEntity getTileEntity() {
-        return getWorld().getTileEntity(getNode().getPosition());
+    @Nullable
+    public BlockEntity getBlockEntity() {
+        return getLevel().getBlockEntity(getNode().getPosition());
     }
 
     @Nullable
-    public <T extends INBTSerializable> IWorldNetworkAssistant<T> getNetworkAssistant(Class<T> type) {
-        return getWorld().getCapability(CapabilityWorldNetworkAssistantHolder.NETWORK_ASSISTANT_HOLDER_CAPABILITY, null).getAssistant(type);
+    public <T> IWorldNetworkAssistant<T> getNetworkAssistant(Class<T> type) {
+        return WorldNetworkAssistantHolder.INSTANCE.getAssistant(type);
     }
 
-    public NBTTagCompound serializeData(NBTTagCompound tag) {
-        tag.setString("id", NetworkTileRegistry.getNetworkTileName(this.getClass()).toString());
-        tag.setLong("pos", getPos().toLong());
-        tag.setInteger("face", getCapabilityFace() == null ? -1 : getCapabilityFace().getIndex());
-        tag.setTag("ImplementationData", serializeNBT());
+    public CompoundTag serializeData() {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("id", NetworkTileRegistry.getNetworkTileName(this.getClass()).toString());
+        tag.put("ImplementationData", save());
         return tag;
     }
 
-    public void deserializeData(NBTTagCompound tag) {
-        this.setPos(BlockPos.fromLong(tag.getLong("pos")));
-        this.setCapabilityFace(tag.getInteger("face") > 0 ? EnumFacing.values()[tag.getInteger("face")] : null);
-        this.deserializeNBT(tag.getCompoundTag("ImplementationData"));
-    }
+    protected abstract CompoundTag save();
 
+    protected abstract void load(CompoundTag tag);
 }

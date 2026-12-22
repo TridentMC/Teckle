@@ -20,66 +20,29 @@ import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
 import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.Level;
 
 /**
- * Framework to build on for network tiles, doesn't implement everything you will need to make adjustments.
+ * A simple network tile that only creates a node of the given class, used for things that just move travellers.
  */
 public abstract class NetworkTileTransporter extends WorldNetworkTile {
-
     public Class<? extends WorldNetworkNode> nodeClazz;
 
-    public WorldNetworkNode node;
-
-    public NetworkTileTransporter(World world, Class<? extends WorldNetworkNode> nodeClazz) {
-        super(null, null, null);
+    public NetworkTileTransporter(Level level, BlockPos pos, Direction face, Class<? extends WorldNetworkNode> nodeClazz) {
+        super(level, pos, face);
         this.nodeClazz = nodeClazz;
     }
 
-    /**
-     * Only use this constructor if you will override createNode
-     */
-    public NetworkTileTransporter(World world) {
-        super(null, null, null);
-    }
-
-    /**
-     * Get the current node stored in this object.
-     *
-     * @return
-     */
-    @Override
-    public WorldNetworkNode getNode() {
-        return node;
-    }
-
-    /**
-     * Set the stored node of this tile.
-     *
-     * @param node the node to set to.
-     */
-    @Override
-    public void setNode(WorldNetworkNode node) {
-        this.node = node;
-    }
-
-    /**
-     * Create a new node for the given network, should ALWAYS be a new instance.
-     *
-     * @param network the network to create the node for.
-     * @return a new node.
-     */
     @Override
     public WorldNetworkNode createNode(IWorldNetwork network, BlockPos pos) {
         try {
-            return nodeClazz.getConstructor(IWorldNetwork.class, BlockPos.class, EnumFacing.class).newInstance(network, pos, getCapabilityFace());
-        } catch (Exception e) {
+            return nodeClazz.getConstructor(IWorldNetwork.class, BlockPos.class, Direction.class).newInstance(network, pos, getCapabilityFace());
+        } catch (ReflectiveOperationException e) {
             TeckleLog.error("Failed to instantiate a WorldNetworkNode for class {}", nodeClazz, e);
         }
 
         return null;
     }
-
 }

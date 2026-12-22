@@ -18,25 +18,21 @@ package com.tridevmc.teckle.common.worldnetwork.common.node;
 
 import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
-/**
- * Created by darkevilmac on 3/26/2017.
- */
 public abstract class WorldNetworkEndpoint extends WorldNetworkNode {
 
-    public WorldNetworkEndpoint(IWorldNetwork network, BlockPos position, EnumFacing capabilityFace) {
+    public WorldNetworkEndpoint(IWorldNetwork network, BlockPos position, Direction capabilityFace) {
         super(network, position, capabilityFace);
     }
 
     /**
-     * Inject the traveller into the endpoint.
+     * Inject a traveller into an endpoint. It becomes the responsibility of the endpoint to remove the traveller
+     * from the network.
      *
-     * @param traveller
-     * @param from
-     * @return if injection was successful, and no product is remaining.
+     * @param traveller the traveller being injected.
+     * @return true if the traveller was successfully injected, false otherwise.
      */
-    public abstract boolean inject(WorldNetworkTraveller traveller, EnumFacing from);
-
+    public abstract boolean inject(WorldNetworkTraveller traveller, Direction from);
 }

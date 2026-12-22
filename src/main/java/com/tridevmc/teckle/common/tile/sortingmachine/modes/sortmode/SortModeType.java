@@ -16,58 +16,25 @@
 
 package com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode;
 
-import com.google.common.collect.Lists;
-
-import javax.vecmath.Point2i;
-import java.util.ArrayList;
+import org.joml.Vector2i;
 
 public enum SortModeType {
-    COMPARTMENT(0, 176, 26, "sortmodetype.compartment"),
-    SLOT(1, 192, 26, "sortmodetype.slot");
+    COMPARTMENT(176, 26, "sortmodetype.compartment", SortMode.COMPARTMENT_FULL_MATCH_SELECTOR, SortMode.COMPARTMENT_FULL_MATCH),
+    SLOT(192, 26, "sortmodetype.slot", SortMode.SLOT_ANY_STACK, SortMode.SLOT_FULL_STACK);
 
-    public static SortModeType[] TYPES;
+    private final int x, y, minID, maxID;
+    private final String unlocalizedName;
 
-    static {
-        TYPES = new SortModeType[SortModeType.values().length];
-        for (int i = 0; i < SortModeType.values().length; i++) {
-            TYPES[SortModeType.values()[i].id] = SortModeType.values()[i];
-        }
-    }
-
-    public final int id;
-    private final ArrayList<Class<? extends SortMode>> subModes = Lists.newArrayList();
-    private int x, y, minID, maxID;
-    private String unlocalizedName;
-
-    SortModeType(int i, int x, int y, String unlocalizedName) {
-        this.id = i;
+    SortModeType(int x, int y, String unlocalizedName, int minID, int maxID) {
         this.x = x;
         this.y = y;
         this.unlocalizedName = unlocalizedName;
-
-        this.minID = Integer.MAX_VALUE;
-        this.maxID = Integer.MIN_VALUE;
+        this.minID = minID;
+        this.maxID = maxID;
     }
 
-    public ArrayList<Class<? extends SortMode>> getSubModes() {
-        return subModes;
-    }
-
-    public boolean add(SortMode sortMode) {
-        if (subModes.contains(sortMode.getClass()))
-            return false;
-
-        int id = sortMode.getID();
-
-        minID = minID > id ? id : minID;
-        maxID = maxID < id ? id : maxID;
-
-        return subModes.add(sortMode.getClass());
-    }
-
-
-    public Point2i textureOffset() {
-        return new Point2i(x, y);
+    public Vector2i textureOffset() {
+        return new Vector2i(x, y);
     }
 
     public int minID() {
@@ -82,7 +49,7 @@ public enum SortModeType {
         return unlocalizedName;
     }
 
-    public Class<? extends SortMode> getDefaultMode() {
-        return subModes.get(0);
+    public int getDefaultMode() {
+        return minID;
     }
 }

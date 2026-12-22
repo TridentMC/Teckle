@@ -1,78 +1,64 @@
 package com.tridevmc.teckle.common.tile.retriever;
 
 import com.tridevmc.teckle.api.IWorldNetwork;
-import com.tridevmc.teckle.common.TeckleObjects;
-import com.tridevmc.teckle.common.block.BlockRetriever;
+import com.tridevmc.teckle.common.helper.ItemHandlers;
 import com.tridevmc.teckle.common.tile.inv.SlotData;
 import com.tridevmc.teckle.common.worldnetwork.common.DropActions;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
 import com.tridevmc.teckle.common.worldnetwork.common.pathing.PathNode;
-import com.google.common.collect.ImmutableMap;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.item.EnumDyeColor;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTBase;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagInt;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.items.CapabilityItemHandler;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.ItemHandlerHelper;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 
-import java.util.Objects;
+import javax.annotation.Nullable;
+import java.util.List;
+import java.util.Map;
 import java.util.function.BiPredicate;
 
 public class NetworkTileRetrieverOutput extends NetworkTileRetrieverBase {
 
-    protected int roundRobinTicker = 0;
     protected int selectorPosition = 0;
     protected boolean useSelector = true;
     protected boolean matchCount = false;
+    private Direction cachedFace = Direction.DOWN;
+    private DyeColor colour;
 
-    private EnumFacing cachedFace = EnumFacing.DOWN;
-    private EnumDyeColor colour;
-
-    public NetworkTileRetrieverOutput(World world, BlockPos pos, EnumFacing face) {
-        super(world, pos, face);
-    }
-
-    public NetworkTileRetrieverOutput(TileRetriever retriever) {
-        super(retriever.getWorld(), retriever.getPos(), retriever.getFacing());
-
-        this.filterData = retriever.filterData;
-        this.bufferData = retriever.bufferData;
-        this.filterID = retriever.filterID;
-        this.bufferID = retriever.bufferID;
+    public NetworkTileRetrieverOutput(Level level, BlockPos pos, Direction face) {
+        super(level, pos, face);
     }
 
     @Override
-    public NBTTagCompound serializeNBT() {
-        NBTTagCompound tag = super.serializeNBT();
-
-        tag.setInteger("cachedFace", getOutputFace().getIndex());
-        tag.setInteger("roundRobinTicker", roundRobinTicker);
-        tag.setInteger("selectorPosition", selectorPosition);
-        tag.setBoolean("useSelector", useSelector);
-        tag.setBoolean("matchCount", matchCount);
-        tag.setInteger("colour", colour == null ? -1 : colour.getMetadata());
-
+    protected CompoundTag save() {
+        CompoundTag tag = super.save();
+        tag.store("cachedFace", Direction.CODEC, getOutputFace());
+        tag.putInt("selectorPosition", selectorPosition);
+        tag.putBoolean("useSelector", useSelector);
+        tag.putBoolean("matchCount", matchCount);
+        if (colour != null)
+            tag.putInt("colour", colour.getId());
         return tag;
     }
 
     @Override
-    public void deserializeNBT(NBTTagCompound tag) {
-        super.deserializeNBT(tag);
-        this.cachedFace = EnumFacing.VALUES[tag.getInteger("cachedFace")];
-        this.roundRobinTicker = tag.getInteger("roundRobinTicker");
-        this.selectorPosition = tag.getInteger("selectorPosition");
-        this.useSelector = tag.getBoolean("useSelector");
-        this.matchCount = tag.getBoolean("matchCount");
-        this.colour = tag.getInteger("colour") < 0 ? null : EnumDyeColor.byMetadata(tag.getInteger("colour"));
+    protected void load(CompoundTag tag) {
+        super.load(tag);
+        this.cachedFace = tag.read("cachedFace", Direction.CODEC).orElse(Direction.DOWN);
+        this.selectorPosition = tag.getIntOr("selectorPosition", 0);
+        this.useSelector = tag.getBooleanOr("useSelector", true);
+        this.matchCount = tag.getBooleanOr("matchCount", false);
+        this.colour = tag.getInt("colour").map(DyeColor::byId).orElse(null);
     }
 
     @Override
@@ -81,23 +67,23 @@ public class NetworkTileRetrieverOutput extends NetworkTileRetrieverBase {
     }
 
     @Override
-    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, EnumFacing from) {
+    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, Direction from) {
         return traveller.getEntryPoint().getPosition().equals(getPos());
     }
 
     @Override
-    public boolean canConnectTo(EnumFacing side) {
+    public boolean canConnectTo(Direction side) {
         return side == getOutputFace();
     }
 
     @Override
-    public EnumFacing getOutputFace() {
-        if (getWorld() != null && getWorld().isBlockLoaded(getPos())) {
-            IBlockState thisState = getWorld().getBlockState(getPos());
-            if (Objects.equals(thisState.getBlock(), TeckleObjects.blockRetriever)) {
-                cachedFace = thisState.getValue(BlockRetriever.FACING);
-                if (getNode() instanceof WorldNetworkEntryPoint)
-                    ((WorldNetworkEntryPoint) getNode()).setOutputFace(cachedFace);
+    public Direction getOutputFace() {
+        if (getLevel() != null && getLevel().isLoaded(getPos())) {
+            BlockState state = getLevel().getBlockState(getPos());
+            if (state.hasProperty(BlockStateProperties.FACING)) {
+                cachedFace = state.getValue(BlockStateProperties.FACING);
+                if (getNode() instanceof WorldNetworkEntryPoint entryPoint)
+                    entryPoint.setOutputFace(cachedFace);
             }
         }
 
@@ -105,117 +91,100 @@ public class NetworkTileRetrieverOutput extends NetworkTileRetrieverBase {
     }
 
     @Override
-    public void acceptReturn(WorldNetworkTraveller traveller, EnumFacing side) {
-        if (!traveller.data.hasKey("stack"))
+    public void acceptReturn(WorldNetworkTraveller traveller, Direction side) {
+        ItemStack stack = traveller.getStack();
+        if (stack.isEmpty())
             return; // wtf am I supposed to do with this???
 
-        ItemStack stack = new ItemStack(traveller.data.getCompoundTag("stack"));
-        EnumFacing facing = getOutputFace();
+        Direction facing = getOutputFace();
 
         // Try and put it back where we found it.
-        if (side.equals(getOutputFace())) {
-            if (getWorld().getTileEntity(getPos().offset(facing.getOpposite())) != null) {
-                TileEntity pushTo = getWorld().getTileEntity(getPos().offset(facing.getOpposite()));
-                if (pushTo.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, facing)) {
-                    IItemHandler itemHandler = pushTo.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, facing);
-                    for (int slot = 0; slot < itemHandler.getSlots() && !stack.isEmpty(); slot++) {
-                        stack = itemHandler.insertItem(slot, stack, false);
-                    }
-                }
+        if (side == facing) {
+            ResourceHandler<ItemResource> source = ItemHandlers.get(getLevel(), getPos().relative(facing.getOpposite()), facing);
+            if (source != null) {
+                stack = ItemHandlers.insert(source, stack, false);
             }
         }
+
         if (!stack.isEmpty()) {
-            IItemHandler itemHandler = bufferData.getHandler();
-            for (int slot = 0; slot < itemHandler.getSlots() && !stack.isEmpty(); slot++) {
-                stack = itemHandler.insertItem(slot, stack, false);
+            stack = ItemHandlers.insert(bufferData.getHandler(), stack, false);
+
+            if (!stack.isEmpty()) {
+                traveller.setStack(stack);
+                DropActions.ITEMSTACK.dropToWorld(traveller);
             }
-            traveller.data.setTag("stack", stack.serializeNBT());
-            if (!stack.isEmpty())
-                DropActions.ITEMSTACK.getSecond().dropToWorld(traveller);
         }
     }
 
     @Override
-    public EnumFacing getCapabilityFace() {
+    public Direction getCapabilityFace() {
         return getOutputFace();
     }
 
     public void onPulse() {
-        if (!getSourceNodes().isEmpty()) {
-            ItemStack filterItem = getFilterItem();
-            int countToExtract = filterItem.isEmpty() ? 64 : matchCount ? filterItem.getCount() : 64;
-            PathNode[] nodes = new PathNode[getSourceNodes().size()];
-            getSourceNodes().toArray(nodes);
-            SlotData selectedExtractionData = null;
-            PathNode usedNode = null;
-            for (int i = 0; i < nodes.length; i++) {
-                PathNode node = usedNode = nodes[i];
-                IItemHandler nodeItemHandler;
-                TileEntity tile = getWorld().getTileEntity(node.realNode.getPosition());
-                if (tile == null || !tile.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, node.faceFrom))
+        ItemStack filterItem = getFilterItem();
+        int countToExtract = filterItem.isEmpty() || !matchCount ? 64 : filterItem.getCount();
+
+        SlotData selectedExtractionData = null;
+        PathNode usedNode = null;
+        for (PathNode node : List.copyOf(getSourceNodes())) {
+            ResourceHandler<ItemResource> nodeItemHandler = ItemHandlers.get(getLevel(), node.realNode.getPosition(), node.faceFrom);
+            if (nodeItemHandler == null)
+                continue;
+
+            for (int slot = 0; slot < nodeItemHandler.size(); slot++) {
+                ItemStack testExtraction = ItemHandlers.extract(nodeItemHandler, slot, countToExtract, true);
+                if (testExtraction.isEmpty())
                     continue;
 
-                nodeItemHandler = tile.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, node.faceFrom);
-
-                for (int slot = 0; slot < nodeItemHandler.getSlots(); slot++) {
-                    ItemStack testExtraction = nodeItemHandler.extractItem(slot, countToExtract, true);
-                    if (testExtraction.isEmpty())
-                        continue;
-
-                    if (!filterItem.isEmpty()) {
-                        if (ItemHandlerHelper.canItemStacksStack(testExtraction, filterItem)) {
-                            selectedExtractionData = new SlotData(nodeItemHandler, slot);
-                            break;
-                        }
-                    } else {
-                        selectedExtractionData = new SlotData(nodeItemHandler, slot);
-                        break;
-                    }
+                if (filterItem.isEmpty() || ItemStack.isSameItemSameComponents(testExtraction, filterItem)) {
+                    selectedExtractionData = new SlotData(nodeItemHandler, slot);
+                    usedNode = node;
+                    break;
                 }
             }
-            ItemStack extractedStack = ItemStack.EMPTY;
-            if (selectedExtractionData != null && !selectedExtractionData.isEmpty()) {
-                WorldNetworkEntryPoint entryPoint = new WorldNetworkEntryPoint(usedNode.realNode.getNetwork(),
-                        usedNode.realNode.getPosition(),
-                        usedNode.faceFrom, usedNode.faceFrom);
-                BlockPos insertInto = entryPoint.getPosition().offset(usedNode.faceFrom);
-                ImmutableMap<String, NBTBase> additionalData = getColour() != null ?
-                        ImmutableMap.of("colour", new NBTTagInt(getColour().getMetadata())) : ImmutableMap.of();
-                BiPredicate<WorldNetworkNode, EnumFacing> endpointPredicate = (worldNetworkNode, facing) -> worldNetworkNode.getPosition().equals(getPos()) &&
-                        worldNetworkNode.getCapabilityFace().equals(getInputTile().getCapabilityFace());
-                extractedStack = selectedExtractionData.extract(countToExtract, false);
-                ItemStack insertionResult = getNetworkAssistant(ItemStack.class).insertData(entryPoint, insertInto,
-                        extractedStack, additionalData, endpointPredicate,
-                        true, false);
-                if (!insertionResult.isEmpty()) {
-                    selectedExtractionData.itemHandler.insertItem(selectedExtractionData.slot, insertionResult, false);
-                } else {
-                    incrementSelector();
-                }
-            }
+
+            if (selectedExtractionData != null)
+                break;
+        }
+
+        if (selectedExtractionData == null)
+            return;
+
+        WorldNetworkEntryPoint entryPoint = new WorldNetworkEntryPoint(usedNode.realNode.getNetwork(),
+                usedNode.realNode.getPosition(),
+                usedNode.faceFrom, usedNode.faceFrom);
+        BlockPos insertInto = entryPoint.getPosition().relative(usedNode.faceFrom);
+
+        Map<String, Tag> additionalData = getColour() != null ? Map.of("colour", IntTag.valueOf(getColour().getId())) : Map.of();
+
+        BiPredicate<WorldNetworkNode, Direction> endpointPredicate = (worldNetworkNode, facing) -> worldNetworkNode.getPosition().equals(getPos()) &&
+                worldNetworkNode.getCapabilityFace() == getInputTile().getCapabilityFace();
+
+        ItemStack extractedStack = selectedExtractionData.extract(countToExtract, false);
+        ItemStack insertionResult = getNetworkAssistant(ItemStack.class).insertData(entryPoint, insertInto,
+                extractedStack, additionalData, endpointPredicate,
+                true, false);
+
+        if (!insertionResult.isEmpty()) {
+            insertionResult = ItemHandlers.insert(selectedExtractionData.itemHandler, selectedExtractionData.slot, insertionResult, false);
+            if (!insertionResult.isEmpty())
+                Block.popResource(getLevel(), usedNode.realNode.getPosition(), insertionResult);
+        } else {
+            incrementSelector();
         }
     }
 
     public void incrementSelector() {
-        int prevSelectorPos = selectorPosition;
-        for (int newSelectorPos = selectorPosition + 1; newSelectorPos < 9; newSelectorPos++) {
-            ItemStack stackInSlot = filterData.getHandler().getStackInSlot(newSelectorPos);
-            if (!stackInSlot.isEmpty()) {
+        // Move to the next filter slot with something in it, wrapping around the nine slots.
+        for (int offset = 1; offset <= 9; offset++) {
+            int newSelectorPos = (selectorPosition + offset) % 9;
+            if (!filterData.getHandler().getStackInSlot(newSelectorPos).isEmpty()) {
                 selectorPosition = newSelectorPos;
-                break;
+                return;
             }
         }
-
-        if (selectorPosition == prevSelectorPos) {
-            selectorPosition = 0;
-            for (int newSelectorPos = 0; newSelectorPos < 9; newSelectorPos++) {
-                ItemStack stackInSlot = filterData.getHandler().getStackInSlot(newSelectorPos);
-                if (!stackInSlot.isEmpty()) {
-                    selectorPosition = newSelectorPos;
-                    break;
-                }
-            }
-        }
+        selectorPosition = 0;
     }
 
     public ItemStack getFilterItem() {
@@ -227,23 +196,17 @@ public class NetworkTileRetrieverOutput extends NetworkTileRetrieverBase {
     }
 
     @Override
-    public EnumDyeColor getColour() {
+    @Nullable
+    public DyeColor getColour() {
         return this.colour;
     }
 
     @Override
-    public EnumDyeColor setColour(EnumDyeColor colour) {
-        EnumDyeColor oldColour = this.colour;
+    public void setColour(@Nullable DyeColor colour) {
         this.colour = colour;
-        return oldColour;
-    }
-
-    public boolean anyStackMode() {
-        return !useSelector;
     }
 
     public boolean useSelector() {
         return useSelector;
     }
-
 }

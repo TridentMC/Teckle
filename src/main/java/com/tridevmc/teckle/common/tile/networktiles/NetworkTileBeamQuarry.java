@@ -2,40 +2,30 @@ package com.tridevmc.teckle.common.tile.networktiles;
 
 import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
-import com.tridevmc.teckle.common.tile.TileBeamQuarry;
+import com.tridevmc.teckle.common.helper.ItemHandlers;
 import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerEntry;
 import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerPool;
-import com.tridevmc.teckle.common.worldnetwork.common.DropActions;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 
-import javax.annotation.Nullable;
-import java.util.Objects;
 import java.util.UUID;
 
 public class NetworkTileBeamQuarry extends WorldNetworkTile {
-    public EnumFacing cachedFace = EnumFacing.DOWN;
-    public UUID bufferID;
+
     public AdvancedStackHandlerEntry bufferData;
-    public UUID junkSupplyID;
     public AdvancedStackHandlerEntry junkSupply;
 
-    public NetworkTileBeamQuarry(World world, BlockPos pos, EnumFacing face) {
-        super(world, pos, face);
-    }
-
-    public NetworkTileBeamQuarry(TileBeamQuarry beamQuarry, EnumFacing face) {
-        super(beamQuarry.getWorld(), beamQuarry.getPos(), face);
-        this.bufferID = beamQuarry.bufferID;
-        this.bufferData = beamQuarry.bufferData;
-        this.junkSupplyID = beamQuarry.junkSupplyID;
-        this.junkSupply = beamQuarry.junkSupply;
+    public NetworkTileBeamQuarry(Level level, BlockPos pos, Direction face) {
+        super(level, pos, face);
     }
 
     @Override
@@ -45,60 +35,49 @@ public class NetworkTileBeamQuarry extends WorldNetworkTile {
     }
 
     @Override
-    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, EnumFacing from) {
-        return Objects.equals(traveller.getEntryPoint().getPosition(), this.getPos())
-                || Objects.equals(from, getOutputFace().getOpposite());
-
+    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, Direction from) {
+        return traveller.getEntryPoint().getPosition().equals(this.getPos())
+                || from == getOutputFace().getOpposite();
     }
 
     @Override
-    public void acceptReturn(WorldNetworkTraveller traveller, EnumFacing side) {
-        if (!traveller.data.hasKey("stack"))
+    public void acceptReturn(WorldNetworkTraveller traveller, Direction side) {
+        ItemStack stack = traveller.getStack();
+        if (stack.isEmpty())
             return; // wtf am I supposed to do with this???
 
-        ItemStack stack = new ItemStack(traveller.data.getCompoundTag("stack"));
-        if (getCapabilityFace() != EnumFacing.UP) {
-            stack = bufferData.getHandler().insertItem(stack, false);
-        } else {
-            stack = junkSupply.getHandler().insertItem(stack, false);
-        }
+        AdvancedStackHandlerEntry destination = getCapabilityFace() != Direction.UP ? bufferData : junkSupply;
+        stack = ItemHandlers.insert(destination.getHandler(), stack, false);
 
-        if (!stack.isEmpty()) {
-            ItemStack remaining = stack.copy();
-            // Spawn into the world I guess...
-            if (!remaining.isEmpty()) {
-                WorldNetworkTraveller fakeTravellerToDrop = new WorldNetworkTraveller(new NBTTagCompound());
-                remaining.writeToNBT(fakeTravellerToDrop.data.getCompoundTag("stack"));
-                DropActions.ITEMSTACK.getSecond().dropToWorld(fakeTravellerToDrop);
-            }
-        }
+        // Spawn into the world I guess...
+        if (!stack.isEmpty())
+            Block.popResource(getLevel(), getPos(), stack);
     }
 
-    @Nullable
     @Override
-    public EnumFacing getOutputFace() {
+    public Direction getOutputFace() {
         return this.getCapabilityFace();
     }
 
     @Override
-    public boolean canConnectTo(EnumFacing side) {
+    public boolean canConnectTo(Direction side) {
         return side == getCapabilityFace();
     }
 
     @Override
-    public NBTTagCompound serializeNBT() {
-        NBTTagCompound tag = new NBTTagCompound();
-        tag.setUniqueId("buffer", bufferID);
-        tag.setUniqueId("junkSupply", junkSupplyID);
+    protected CompoundTag save() {
+        CompoundTag tag = new CompoundTag();
+        tag.store("buffer", UUIDUtil.CODEC, bufferData.getId());
+        tag.store("junkSupply", UUIDUtil.CODEC, junkSupply.getId());
         return tag;
     }
 
     @Override
-    public void deserializeNBT(NBTTagCompound tag) {
-        this.bufferID = tag.getUniqueId("buffer");
-        this.bufferData = AdvancedStackHandlerPool.getPool(getWorld().provider.getDimension()).get(bufferID);
-
-        this.junkSupplyID = tag.getUniqueId("junkSupply");
-        this.junkSupply = AdvancedStackHandlerPool.getPool(getWorld().provider.getDimension()).get(junkSupplyID);
+    protected void load(CompoundTag tag) {
+        UUID bufferID = tag.read("buffer", UUIDUtil.CODEC).orElse(null);
+        UUID junkSupplyID = tag.read("junkSupply", UUIDUtil.CODEC).orElse(null);
+        AdvancedStackHandlerPool pool = AdvancedStackHandlerPool.getPool((ServerLevel) getLevel());
+        this.bufferData = pool.getOrCreatePoolEntry(bufferID, getPos(), 25);
+        this.junkSupply = pool.getOrCreatePoolEntry(junkSupplyID, getPos(), 12);
     }
 }

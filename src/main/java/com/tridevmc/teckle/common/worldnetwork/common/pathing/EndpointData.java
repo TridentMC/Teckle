@@ -16,24 +16,20 @@
 
 package com.tridevmc.teckle.common.worldnetwork.common.pathing;
 
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
 import java.util.Objects;
 
-/**
- * Stores an endpoint position as well as the side that endpoint is being injected to.
- */
 public class EndpointData {
-    public EnumFacing side;
+    public Direction side;
     public BlockPos pos;
     public PathNode node;
     public int cost;
 
-    public EndpointData(PathNode node, EnumFacing side) {
+    public EndpointData(PathNode node, Direction side) {
         this.side = side;
         this.node = node;
-
         this.cost = node.cost;
         this.pos = node.realNode.getPosition();
     }
@@ -55,5 +51,10 @@ public class EndpointData {
         EndpointData that = (EndpointData) o;
         return side == that.side &&
                 Objects.equals(pos, that.pos);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(side, pos);
     }
 }

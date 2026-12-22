@@ -19,89 +19,71 @@ package com.tridevmc.teckle.common.worldnetwork.common.node;
 import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.api.capabilities.CapabilityWorldNetworkTile;
 import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
-import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
-import net.minecraftforge.common.util.INBTSerializable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
 
 import javax.annotation.Nullable;
-import java.lang.reflect.Constructor;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.UUID;
 
-/**
- * A node in a worldnetwork, contains the position and the current travellers.
- */
-public class WorldNetworkNode implements INBTSerializable<NBTTagCompound> {
+public class WorldNetworkNode {
 
-    // Empty node, used instead of null because fuck NPEs.
+    // Empty node, used instead of null because fuck NPEs. Positioned below anything that can exist.
     public static final WorldNetworkNode NONE = new WorldNetworkNode();
     public WorldNetworkTile tile = null;
     private BlockPos position;
-    private EnumFacing capabilityFace = null;
+    private Direction capabilityFace = null;
     private IWorldNetwork network;
-    private HashMap<UUID, WorldNetworkTraveller> travellers = new HashMap<>();
+    private final HashMap<UUID, WorldNetworkTraveller> travellers = new HashMap<>();
 
     public WorldNetworkNode() {
-        this.setPosition(new BlockPos(0, -1, 0));
+        this.setPosition(new BlockPos(0, -2048, 0));
         this.setNetwork(null);
     }
 
-    public WorldNetworkNode(IWorldNetwork network, BlockPos position, EnumFacing capabilityFace) {
+    public WorldNetworkNode(IWorldNetwork network, BlockPos position, @Nullable Direction capabilityFace) {
         this.setNetwork(network);
         this.setPosition(position);
         this.setCapabilityFace(capabilityFace);
     }
 
     @Nullable
-    public static WorldNetworkNode create(IWorldNetwork network, BlockPos pos, EnumFacing face, NBTTagCompound serializedData) {
-        ResourceLocation id = new ResourceLocation(serializedData.getString("id"));
-        Class<? extends WorldNetworkNode> tileClazz = NetworkNodeRegistry.getNetworkNode(id);
-        WorldNetworkNode createdTile = null;
-        try {
-            Constructor<? extends WorldNetworkNode> constructor = tileClazz.getConstructor(IWorldNetwork.class, BlockPos.class, EnumFacing.class);
-            createdTile = constructor.newInstance(network, pos, face);
-        } catch (NoSuchMethodException e) {
-            TeckleLog.error("Unable to find constructor matching (IWorldNetwork, BlockPos, EnumFacing) {}, the network tile will not be created...", tileClazz.getName());
-            return null;
-        } catch (Exception e) {
-            TeckleLog.error("Failed to instantiate {}, the network node will be skipped.", tileClazz.getName());
-            e.printStackTrace();
-            return null;
-        }
-        createdTile.deserializeNBT(serializedData);
-        return createdTile;
+    public static WorldNetworkNode create(IWorldNetwork network, BlockPos pos, @Nullable Direction face, CompoundTag serializedData) {
+        Identifier id = Identifier.parse(serializedData.getStringOr("id", ""));
+        WorldNetworkNode createdNode = NetworkNodeRegistry.createNetworkNode(id, network, pos, face);
+        if (createdNode != null)
+            createdNode.load(serializedData);
+
+        return createdNode;
     }
 
     public boolean isLoaded() {
-        return getNetwork() != null && getNetwork().getWorld() != null
-                && getNetwork().getWorld().isBlockLoaded(getPosition());
+        return getNetwork() != null && getNetwork().getLevel() != null
+                && getNetwork().getLevel().isLoaded(getPosition());
     }
 
-    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, EnumFacing from) {
+    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, Direction from) {
         return getNetworkTile() == null || getNetworkTile().canAcceptTraveller(traveller, from);
     }
 
     /**
-     * Forward method for network tiles, returns true if no network tile is associated with this.
-     * <p>
-     * Used to determine if this node can be connected to from the given side.
+     * @param side the side attempting to connect from.
+     * @return true if the connection is allowed, false otherwise.
      */
-    public boolean canConnectTo(EnumFacing side) {
+    public boolean canConnectTo(Direction side) {
         return getNetworkTile() == null || getNetworkTile().canConnectTo(side);
     }
 
     @Nullable
     public WorldNetworkTile getNetworkTile() {
         if (tile == null && isLoaded()) {
-            if (CapabilityWorldNetworkTile.isPositionNetworkTile(getNetwork().getWorld(), getPosition(), getCapabilityFace())) {
-                tile = CapabilityWorldNetworkTile.getNetworkTileAtPosition(getNetwork().getWorld(), getPosition(), getCapabilityFace());
-            }
+            tile = CapabilityWorldNetworkTile.getNetworkTileAtPosition(getNetwork().getLevel(), getPosition(), getCapabilityFace());
         }
+
         return tile;
     }
 
@@ -114,18 +96,19 @@ public class WorldNetworkNode implements INBTSerializable<NBTTagCompound> {
     }
 
     public void registerTraveller(WorldNetworkTraveller traveller) {
-        travellers.put(traveller.data.getUniqueId("id"), traveller);
+        travellers.put(traveller.getId(), traveller);
     }
 
     public void unregisterTraveller(WorldNetworkTraveller traveller) {
-        travellers.remove(traveller.data.getUniqueId("id"));
+        travellers.remove(traveller.getId());
     }
 
-    public EnumFacing getCapabilityFace() {
+    @Nullable
+    public Direction getCapabilityFace() {
         return capabilityFace;
     }
 
-    public void setCapabilityFace(EnumFacing capabilityFace) {
+    public void setCapabilityFace(@Nullable Direction capabilityFace) {
         this.capabilityFace = capabilityFace;
     }
 
@@ -157,15 +140,13 @@ public class WorldNetworkNode implements INBTSerializable<NBTTagCompound> {
         this.network = network;
     }
 
-    @Override
-    public NBTTagCompound serializeNBT() {
-        NBTTagCompound tag = new NBTTagCompound();
-        tag.setString("id", NetworkNodeRegistry.getNetworkNodeName(this.getClass()).toString());
+    public CompoundTag save() {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("id", NetworkNodeRegistry.getNetworkNodeName(this.getClass()).toString());
         return tag;
     }
 
-    @Override
-    public void deserializeNBT(NBTTagCompound tag) {
+    public void load(CompoundTag tag) {
         // NOOP
     }
 

@@ -16,175 +16,103 @@
 
 package com.tridevmc.teckle.common.tile;
 
-import com.tridevmc.teckle.api.IWorldNetwork;
-import com.tridevmc.teckle.api.capabilities.CapabilityWorldNetworkTile;
-import com.tridevmc.teckle.common.TeckleLog;
+import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
+import com.tridevmc.teckle.common.TeckleObjects;
 import com.tridevmc.teckle.common.tile.base.TileNetworkMember;
 import com.tridevmc.teckle.common.tile.networktiles.NetworkTileItemTube;
-import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkDatabase;
-import com.tridevmc.teckle.common.worldnetwork.common.node.NodeContainer;
-import net.minecraft.item.EnumDyeColor;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.network.NetworkManager;
-import net.minecraft.network.play.server.SPacketUpdateTileEntity;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.fml.common.FMLCommonHandler;
-import org.apache.commons.lang3.tuple.Pair;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
-import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.List;
 
 public class TileItemTube extends TileNetworkMember {
 
-    private EnumDyeColor colour = null;
+    private DyeColor colour = null;
     private NetworkTileItemTube networkTile;
 
-    public EnumDyeColor getColour() {
-        return colour;
-    }
-
-    public void setColour(EnumDyeColor colour) {
-        this.colour = colour;
-    }
-
-    public NetworkTileItemTube getNetworkTile() {
-        return networkTile;
-    }
-
-    public void setNetworkTile(NetworkTileItemTube networkTile) {
-        this.networkTile = networkTile;
-    }
-
-    @Override
-    public void validate() {
-        if (getNetworkTile() == null) {
-            this.setNetworkTile(new NetworkTileItemTube(this));
-        }
+    public TileItemTube(BlockPos pos, BlockState state) {
+        super(TeckleObjects.tileItemTube.get(), pos, state);
     }
 
     @Nullable
-    @Override
-    public SPacketUpdateTileEntity getUpdatePacket() {
-        return new SPacketUpdateTileEntity(this.pos, 0, getUpdateTag());
+    public DyeColor getColour() {
+        return colour;
+    }
+
+    public void setColour(@Nullable DyeColor colour) {
+        this.colour = colour;
+        setChanged();
+        if (level != null)
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+    }
+
+    public NetworkTileItemTube getNetworkTile() {
+        if (networkTile == null && level != null)
+            networkTile = new NetworkTileItemTube(level, worldPosition, null);
+        return networkTile;
     }
 
     @Override
-    public NBTTagCompound getUpdateTag() {
-        NBTTagCompound tagCompound = super.getUpdateTag();
-        if (colour != null) {
-            tagCompound.setInteger("colour", colour.getMetadata());
-        } else {
-            tagCompound.removeTag("colour");
-        }
-
-        return tagCompound;
+    public WorldNetworkTile getNetworkTile(@Nullable Direction side) {
+        return getNetworkTile();
     }
 
     @Override
-    public void onDataPacket(NetworkManager net, SPacketUpdateTileEntity pkt) {
-        handleUpdateTag(pkt.getNbtCompound());
+    protected List<WorldNetworkTile> getNetworkTiles() {
+        return List.of(getNetworkTile());
     }
 
     @Override
-    public void handleUpdateTag(NBTTagCompound tag) {
-        this.colour = !tag.hasKey("colour") ? null : EnumDyeColor.byMetadata(tag.getInteger("colour"));
-        super.readFromNBT(tag);
+    protected boolean adoptNetworkTile(WorldNetworkTile tile) {
+        if (!(tile instanceof NetworkTileItemTube tubeTile))
+            return false;
+        networkTile = tubeTile;
+        return true;
     }
 
     @Override
-    public void updateContainingBlockInfo() {
-        super.updateContainingBlockInfo();
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
     }
 
     @Override
-    public void readFromNBT(NBTTagCompound tag) {
-        super.readFromNBT(tag);
-        this.colour = !tag.hasKey("colour") ? null : EnumDyeColor.byMetadata(tag.getInteger("colour"));
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return saveCustomOnly(registries);
+    }
 
-        if (FMLCommonHandler.instance().getEffectiveSide().isServer()) {
-            UUID networkID = tag.hasUniqueId("networkID") ? tag.getUniqueId("networkID") : null;
-            int dimID = tag.getInteger("databaseID");
-            if (networkID == null) {
-                getNetworkAssistant(ItemStack.class).onNodePlaced(world, pos);
-            } else {
-                WorldNetworkDatabase networkDB = WorldNetworkDatabase.getNetworkDB(dimID);
-                Optional<Pair<BlockPos, EnumFacing>> any = networkDB.getRemappedNodes().keySet().stream()
-                        .filter(pair -> pair.getLeft() == getPos() && pair.getValue() == networkTile.getCapabilityFace())
-                        .findAny();
-                if (any.isPresent()) {
-                    networkID = networkDB.getRemappedNodes().remove(any.get());
-                    TeckleLog.debug("Found a remapped network id for " + pos.toString() + " mapped id to " + networkID);
-                }
-
-                IWorldNetwork network = WorldNetworkDatabase.getNetworkDB(dimID).get(networkID);
-                for (NodeContainer container : network.getNodeContainersAtPosition(pos)) {
-                    if (container.getFacing() == null && container.getNetworkTile() instanceof NetworkTileItemTube) {
-                        setNetworkTile((NetworkTileItemTube) container.getNetworkTile());
-                        break;
-                    }
-                }
-            }
+    @Override
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        DyeColor previous = this.colour;
+        this.colour = input.getInt("colour").map(DyeColor::byId).orElse(null);
+        if (previous != colour && level != null && level.isClientSide()) {
+            // The colour is part of the tube's model, redraw it.
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_IMMEDIATE);
         }
     }
 
     @Override
-    public NBTTagCompound writeToNBT(NBTTagCompound tag) {
-        if (colour != null) {
-            tag.setInteger("colour", colour.getMetadata());
-        } else {
-            tag.removeTag("colour");
-        }
-
-        if (FMLCommonHandler.instance().getEffectiveSide().isServer()) {
-            tag.setInteger("databaseID", getWorld().provider.getDimension());
-            if (getNetworkTile().getNode() == null)
-                getNetworkAssistant(ItemStack.class).onNodePlaced(world, pos);
-            tag.setUniqueId("networkID", getNetworkTile().getNode().getNetwork().getNetworkID());
-        }
-        return super.writeToNBT(tag);
-    }
-
-    @Override
-    public void setWorld(World worldIn) {
-        super.setWorld(worldIn);
-        if (getNetworkTile() != null)
-            getNetworkTile().setWorld(worldIn);
-    }
-
-    @Override
-    protected void setWorldCreate(World worldIn) {
-        super.setWorldCreate(worldIn);
-        // Mojang's method doesnt do this because they were drunk or something idk.
-        setWorld(worldIn);
-    }
-
-    @Override
-    public <T> T getCapability(@Nonnull Capability<T> capability, @Nullable EnumFacing facing) {
-        if (capability == CapabilityWorldNetworkTile.NETWORK_TILE_CAPABILITY) {
-            return (T) getNetworkTile();
-        }
-        return super.getCapability(capability, facing);
-    }
-
-    @Override
-    public boolean hasCapability(@Nonnull Capability<?> capability, @Nullable EnumFacing facing) {
-        if (capability == CapabilityWorldNetworkTile.NETWORK_TILE_CAPABILITY) {
-            return true;
-        }
-
-        return super.hasCapability(capability, facing);
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        if (colour != null)
+            output.putInt("colour", colour.getId());
     }
 
     @Override
     public String toString() {
         return "TileItemTube{" +
-                "pos=" + pos +
+                "pos=" + worldPosition +
                 ", colour=" + colour +
                 ", networkTile=" + networkTile +
                 '}';

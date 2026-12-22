@@ -1,52 +1,28 @@
 package com.tridevmc.teckle.common.tile.networktiles;
 
 import com.tridevmc.teckle.api.IWorldNetwork;
-import com.tridevmc.teckle.api.capabilities.CapabilityWorldNetworkTile;
 import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
-import com.tridevmc.teckle.api.capabilities.impl.ItemNetworkAssistant;
 import com.tridevmc.teckle.common.tile.TileItemTube;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
-import com.tridevmc.teckle.common.worldnetwork.item.ItemNetworkEndpoint;
-import com.google.common.collect.Lists;
-import mcmultipart.api.container.IMultipartContainer;
-import mcmultipart.api.container.IPartInfo;
-import mcmultipart.api.multipart.IMultipartTile;
-import mcmultipart.api.multipart.MultipartHelper;
-import mcmultipart.api.slot.EnumSlotAccess;
-import mcmultipart.api.slot.IPartSlot;
-import net.minecraft.item.EnumDyeColor;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagInt;
-import net.minecraft.nbt.NBTTagList;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.common.util.Constants;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.Level;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-
-import static com.tridevmc.teckle.common.TeckleMod.MULTIPART_CAPABILITY;
+import javax.annotation.Nullable;
 
 public class NetworkTileItemTube extends WorldNetworkTile {
 
-    public List<EnumFacing> blockedFaces = Lists.newArrayList();
-    private EnumDyeColor cachedColour = null;
+    private DyeColor cachedColour = null;
 
-    public NetworkTileItemTube(World world, BlockPos pos, EnumFacing face) {
-        super(world, pos, face);
-    }
-
-    public NetworkTileItemTube(TileItemTube tube) {
-        super(tube.getWorld(), tube.getPos(), null);
+    public NetworkTileItemTube(Level level, BlockPos pos, Direction face) {
+        super(level, pos, face);
     }
 
     @Override
-    public boolean isValidNetworkMember(IWorldNetwork network, EnumFacing side) {
+    public boolean isValidNetworkMember(IWorldNetwork network, Direction side) {
         return true;
     }
 
@@ -56,125 +32,42 @@ public class NetworkTileItemTube extends WorldNetworkTile {
     }
 
     @Override
-    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, EnumFacing from) {
-        if (this.getColour() != null && traveller.data.hasKey("colour")) {
-            return Objects.equals(this.getColour(), EnumDyeColor.byMetadata(traveller.data.getInteger("colour")));
-        }
+    public boolean canAcceptTraveller(WorldNetworkTraveller traveller, Direction from) {
+        DyeColor travellerColour = WorldNetworkTraveller.getColour(traveller.data);
+        return this.getColour() == null || travellerColour == null || this.getColour() == travellerColour;
+    }
+
+    @Override
+    public boolean canConnectTo(Direction side) {
         return true;
     }
 
-    public void calculateBlockedFaces() {
-        if (MULTIPART_CAPABILITY != null && getWorld().isBlockLoaded(getPos())) {
-            for (EnumFacing side : EnumFacing.values()) {
-                //MCMP loaded, do some checks.
-                boolean found = false;
-                TileEntity neighbourTile = getWorld().getTileEntity(getPos().offset(side));
-                IMultipartTile multipartTile = (IMultipartTile) getTileEntity().getCapability(MULTIPART_CAPABILITY, null);
-                if (multipartTile != null) {
-                    Optional<IMultipartContainer> optionalContainer = MultipartHelper.getContainer(getWorld(), getPos());
-
-                    if (optionalContainer.isPresent()) {
-                        IMultipartContainer container = optionalContainer.get();
-
-                        for (IPartSlot slot : container.getParts().keySet()) {
-                            if (slot.getFaceAccess(side.getOpposite()) == EnumSlotAccess.NONE) {
-                                blockedFaces.add(side);
-                                found = true;
-                                break;
-                            }
-                        }
-                    }
-                }
-                if (found)
-                    continue;
-                if (neighbourTile != null && neighbourTile.hasCapability(MULTIPART_CAPABILITY, null)) {
-                    BlockPos neighbourPos = getPos().offset(side);
-                    Optional<IMultipartContainer> optionalContainer = MultipartHelper.getContainer(getWorld(), neighbourPos);
-
-                    optionalContainer.ifPresent(multipartContainer -> {
-                        for (Map.Entry<IPartSlot, ? extends IPartInfo> iPartSlotEntry : multipartContainer.getParts().entrySet()) {
-                            IPartSlot slot = iPartSlotEntry.getKey();
-
-                            if (slot.getFaceAccess(side) == EnumSlotAccess.NONE) {
-                                blockedFaces.add(side);
-                                break;
-                            }
-                        }
-                    });
-                }
-            }
-        } else {
-            if (getWorld().isBlockLoaded(getPos()))
-                blockedFaces = Lists.newArrayList();
-        }
-    }
-
-    @Override
-    public boolean canConnectTo(EnumFacing side) {
-        return !blockedFaces.contains(side);
-    }
-
-    @Override
-    public void networkReloaded(IWorldNetwork network) {
-        List<TileEntity> neighbourNodes = ItemNetworkAssistant.getPotentialNeighbourNodes(this, true);
-        for (TileEntity neighbourTile : neighbourNodes) {
-            BlockPos posDiff = getPos().subtract(neighbourTile.getPos());
-            EnumFacing capabilityFace = WorldNetworkTraveller.getFacingFromVector(posDiff);
-
-            if (CapabilityWorldNetworkTile.isPositionNetworkTile(getWorld(), neighbourTile.getPos(), capabilityFace)) {
-                if (!getNode().getNetwork().isNodePresent(neighbourTile.getPos())) {
-                    WorldNetworkTile neighbourNetworkTile = CapabilityWorldNetworkTile.getNetworkTileAtPosition(getWorld(), neighbourTile.getPos(), capabilityFace);
-                    getNode().getNetwork().registerNode(neighbourNetworkTile.createNode(getNode().getNetwork(), neighbourTile.getPos()));
-                    neighbourNetworkTile.setNode(getNode().getNetwork().getNode(neighbourTile.getPos(), neighbourNetworkTile.getCapabilityFace()));
-                }
-            } else {
-                if (!getNode().getNetwork().isNodePresent(neighbourTile.getPos()))
-                    getNode().getNetwork().registerNode(new ItemNetworkEndpoint(getNode().getNetwork(), neighbourTile.getPos(), (capabilityFace)));
-            }
-        }
-    }
-
-    public EnumDyeColor getColour() {
-        if (getWorld() != null && getWorld().isBlockLoaded(getPos()) && getWorld().getTileEntity(getPos()) instanceof TileItemTube) {
-            this.cachedColour = ((TileItemTube) getWorld().getTileEntity(getPos())).getColour();
+    @Nullable
+    public DyeColor getColour() {
+        if (getLevel() != null && getLevel().isLoaded(getPos()) && getLevel().getBlockEntity(getPos()) instanceof TileItemTube tube) {
+            this.cachedColour = tube.getColour();
         }
 
         return this.cachedColour;
     }
 
     @Override
-    public NBTTagCompound serializeNBT() {
-        NBTTagCompound tag = new NBTTagCompound();
-        NBTTagList blockedFaceIndices = new NBTTagList();
-        for (EnumFacing blockedFace : blockedFaces) {
-            blockedFaceIndices.appendTag(new NBTTagInt(blockedFace.getIndex()));
-        }
-        tag.setTag("BlockedFaces", blockedFaceIndices);
-
-        if (getColour() != null) {
-            tag.setInteger("colour", getColour().getMetadata());
-        } else {
-            tag.removeTag("colour");
-        }
+    protected CompoundTag save() {
+        CompoundTag tag = new CompoundTag();
+        if (getColour() != null)
+            tag.putInt("colour", getColour().getId());
         return tag;
     }
 
     @Override
-    public void deserializeNBT(NBTTagCompound tag) {
-        NBTTagList blockedFaceIndices = tag.getTagList("BlockedFaces", Constants.NBT.TAG_INT);
-        this.blockedFaces = Lists.newArrayList();
-        for (int i = 0; i < blockedFaceIndices.tagCount(); i++) {
-            this.blockedFaces.add(EnumFacing.values()[blockedFaceIndices.getIntAt(i)]);
-        }
-
-        this.cachedColour = !tag.hasKey("colour") ? null : EnumDyeColor.byMetadata(tag.getInteger("colour"));
+    protected void load(CompoundTag tag) {
+        this.cachedColour = tag.getInt("colour").map(DyeColor::byId).orElse(null);
     }
 
     @Override
     public String toString() {
         return "NetworkTileItemTube{" +
-                "blockedFaces=" + blockedFaces +
-                ", cachedColour=" + cachedColour +
+                "cachedColour=" + cachedColour +
                 ", node=" + getNode() +
                 '}';
     }
