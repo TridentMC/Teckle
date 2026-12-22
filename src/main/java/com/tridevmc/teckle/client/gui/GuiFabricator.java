@@ -16,109 +16,39 @@
 
 package com.tridevmc.teckle.client.gui;
 
+import com.tridevmc.compound.ui.scope.ICompositionScope;
 import com.tridevmc.teckle.client.gui.base.GuiTeckle;
-import com.tridevmc.teckle.client.gui.base.GuiTeckleButton;
 import com.tridevmc.teckle.common.container.ContainerFabricator;
-import com.tridevmc.teckle.common.network.messages.serverbound.FabricatorTemplateMessage;
-import com.tridevmc.teckle.common.tile.TileFabricator;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.audio.SoundHandler;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
 
-public class GuiFabricator extends GuiTeckle {
+public class GuiFabricator extends GuiTeckle<ContainerFabricator> {
 
-    public final TileFabricator fabricator;
-    public final EntityPlayer player;
+    // Draws the background over the template items, to make them look faded.
+    private static final int FADE = 0x55FFFFFF;
 
-    private Template[] templates = new Template[9];
-
-    public GuiFabricator(TileFabricator tile, EntityPlayer player) {
-        super(new ContainerFabricator(tile, player));
-        this.fabricator = tile;
-        this.player = player;
+    public GuiFabricator(ContainerFabricator menu, Inventory inventory, Component title) {
+        super(menu, inventory, title, "fabricator", 166);
     }
 
     @Override
-    public ResourceLocation getBackgroundTexture() {
-        return new ResourceLocation("teckle", "textures/gui/fabricator.png");
-    }
+    protected void composeWidgets(ICompositionScope panel) {
+        overlay(panel, (context, x, y, hovered) -> {
+            for (int i = 0; i < 9; i++) {
+                int column = i % 3;
+                int row = i / 3;
+                ItemStack template = getMenu().getTemplate(i);
+                if (template.isEmpty() || getMenu().getSlot(i).hasItem())
+                    continue;
 
-    @Override
-    protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
-        super.drawGuiContainerForegroundLayer(mouseX, mouseY);
-
-        if (fabricator.templateRecipe != null) {
-            RenderHelper.enableGUIStandardItemLighting();
-            this.itemRender.renderItemIntoGUI(fabricator.templateRecipe.getRecipeOutput(), 79, 34);
-        }
-    }
-
-    @Override
-    public void registerButtons() {
-        int x = (width - xSize) / 2;
-        int y = (height - ySize) / 2;
-        for (int i = 0; i < 3; ++i) {
-            for (int j = 0; j < 3; ++j) {
-                templates[j + i * 3] = new Template(j + i * 3, x + 7 + j * 18, y + 16 + i * 18);
-                addButton(templates[j + i * 3]);
-            }
-        }
-    }
-
-    public ItemStack getMouseItem() {
-        return player.inventory.getItemStack().copy();
-    }
-
-    public class Template extends GuiTeckleButton {
-        public final int templateIndex;
-
-        public Template(int buttonId, int x, int y) {
-            super(buttonId, x, y, "");
-            this.templateIndex = buttonId;
-
-            this.height = this.width = 18;
-        }
-
-        @Override
-        public void drawButton(Minecraft mc, int mouseX, int mouseY, float partialTicks) {
-            if (this.visible && !getTemplateStack().isEmpty()) {
-                RenderHelper.enableGUIStandardItemLighting();
-                GuiFabricator.this.itemRender.renderItemIntoGUI(getTemplateStack(), this.x + 1, this.y + 1);
+                item(template, x + 8 + column * 18, y + 17 + row * 18);
+                blit(x + 7 + column * 18, y + 16 + row * 18, 7 + column * 18, 16 + row * 18, 18, 18, FADE);
             }
 
-            GlStateManager.pushMatrix();
-            GlStateManager.color(1, 1, 1, 1F / 3F);
-            Minecraft.getMinecraft().getTextureManager().bindTexture(getBackgroundTexture());
-            drawTexturedModalRect(x, y, 7, 16, this.width, this.height);
-            GlStateManager.popMatrix();
-        }
-
-        @Override
-        public void playPressSound(SoundHandler soundHandlerIn) {
-            //dont.
-        }
-
-        @Override
-        public boolean mousePressed(Minecraft mc, int mouseX, int mouseY) {
-            return super.mousePressed(mc, mouseX, mouseY) &&
-                    fabricator.craftingGrid.getStackInSlot(templateIndex).isEmpty();
-        }
-
-        @Override
-        public void performAction(int mouseX, int mouseY, int mouseButton) {
-            ItemStack mouseItem = getMouseItem();
-            mouseItem.setCount(1);
-            new FabricatorTemplateMessage(fabricator.getPos(), mouseItem, templateIndex).sendToServer();
-            fabricator.setTemplateSlot(templateIndex, mouseItem);
-        }
-
-        private ItemStack getTemplateStack() {
-            return fabricator.getTemplateSlot(templateIndex);
-        }
+            ItemStack result = getMenu().getResult();
+            if (!result.isEmpty())
+                item(result, x + 79, y + 34);
+        });
     }
-
 }

@@ -1,104 +1,149 @@
 package com.tridevmc.teckle.client.gui.base;
 
-import com.google.common.collect.Lists;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiButton;
-import net.minecraft.client.gui.inventory.GuiContainer;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.inventory.Container;
-import net.minecraft.util.ResourceLocation;
+import com.tridevmc.compound.ui.element.InventorySlot;
+import com.tridevmc.compound.ui.element.Stack;
+import com.tridevmc.compound.ui.layout.Alignment;
+import com.tridevmc.compound.ui.screen.ComposedUIContainer;
+import com.tridevmc.compound.ui.scope.ICompositionScope;
+import com.tridevmc.teckle.common.container.TeckleMenu;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.ItemStack;
 
-import java.io.IOException;
+import javax.annotation.Nullable;
 import java.util.List;
+import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 
-public abstract class GuiTeckle extends GuiContainer {
+/**
+ * The base of the machine GUIs, a background texture with slots and widgets placed over it.
+ */
+public abstract class GuiTeckle<M extends TeckleMenu<?>> extends ComposedUIContainer<M> {
 
-    protected List<GuiTeckleButton> hoverableButtons = Lists.newArrayList();
-    protected int lastClick = -1;
-    protected int mouseX, mouseY;
+    public static final int WIDTH = 176;
+    private static final int TEXTURE_SIZE = 256;
+    private static final int LEFT_BUTTON = 0;
+    private static final int RIGHT_BUTTON = 1;
 
-    public GuiTeckle(Container inventorySlotsIn) {
-        super(inventorySlotsIn);
+    private final Identifier texture;
+    private final int panelHeight;
+
+    protected GuiTeckle(M menu, Inventory inventory, Component title, String textureName, int panelHeight) {
+        super(menu, inventory, title);
+        this.texture = Identifier.fromNamespaceAndPath("teckle", "textures/gui/" + textureName + ".png");
+        this.panelHeight = panelHeight;
     }
 
     @Override
-    public void initGui() {
-        super.initGui();
+    protected void compose(ICompositionScope scope) {
+        scope.e(new Stack(), root -> {
+            root.layout().fillMax().contentAlignment(Alignment.CENTER);
+            root.e(new Stack(), panel -> {
+                panel.layout().fixedSize(WIDTH, panelHeight);
+                // The background has to be hit testable, so clicking it with an item doesn't drop the item.
+                widget(panel, 0, 0, WIDTH, panelHeight, new TeckleWidget((context, x, y, hovered) ->
+                        blit(x, y, 0, 0, WIDTH, panelHeight), true));
+                for (Slot slot : getMenu().slots) {
+                    if (!slot.isActive())
+                        continue;
 
-        this.buttonList.clear();
-        this.hoverableButtons.clear();
-        registerButtons();
+                    // Compound moves slots far off screen, vanilla's position is relative to that.
+                    int slotX = slot.x - 1;
+                    int slotY = slot.y - Integer.MIN_VALUE - 1;
+                    panel.e(new InventorySlot(slot), element -> element.layout().margin(slotX, slotY, 0, 0));
+                }
+                composeWidgets(panel);
+            });
+        });
+    }
+
+    @Override
+    protected boolean isContainerBackground(com.tridevmc.compound.ui.element.IElement element) {
+        return element instanceof TeckleWidget || super.isContainerBackground(element);
     }
 
     /**
-     * Used for registration of buttons, call addButton to add.
+     * Add anything that goes over the background and slots here.
      */
-    public void registerButtons() {
+    protected void composeWidgets(ICompositionScope panel) {
     }
 
-    @Override
-    protected <T extends GuiButton> T addButton(T button) {
-        if (button instanceof GuiTeckleButton) {
-            hoverableButtons.add((GuiTeckleButton) button);
-        }
-        return super.addButton(button);
+    private void widget(ICompositionScope panel, int x, int y, int width, int height, TeckleWidget widget) {
+        panel.e(widget, element -> element.layout().fixedSize(width, height).margin(x, y, 0, 0));
     }
 
-    @Override
-    protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
-        super.drawGuiContainerForegroundLayer(mouseX, mouseY);
-        GlStateManager.pushMatrix();
-        GlStateManager.translate(-guiLeft, -guiTop, 0);
-        for (GuiButton button : buttonList) {
-            if (button instanceof GuiTeckleButton) {
-                ((GuiTeckleButton) button).drawHover(mc, mouseX, mouseY);
-            }
-        }
-        GlStateManager.popMatrix();
+    /**
+     * Adds decoration covering the whole GUI, positions are relative to the top left of the GUI.
+     */
+    protected void overlay(ICompositionScope panel, TeckleWidget.Painter painter) {
+        widget(panel, 0, 0, WIDTH, panelHeight, new TeckleWidget(painter, false));
     }
 
-    @Override
-    protected void drawGuiContainerBackgroundLayer(float partialTicks, int mouseX, int mouseY) {
-        GlStateManager.color(1, 1, 1);
-        Minecraft.getMinecraft().getTextureManager().bindTexture(getBackgroundTexture());
-        drawTexturedModalRect((width - xSize) / 2, (height - ySize) / 2, 0, 0, xSize, ySize);
-        GlStateManager.enableLighting();
+    /**
+     * Adds a clickable area.
+     *
+     * @param secondary whether right clicking does anything.
+     * @param tooltip   what to show when hovered, null for nothing.
+     * @param onClick   called with the mouse button that was used.
+     */
+    protected void button(ICompositionScope panel, int x, int y, int width, int height, TeckleWidget.Painter painter,
+                          boolean secondary, @Nullable Supplier<List<Component>> tooltip, IntConsumer onClick) {
+        TeckleWidget widget = new TeckleWidget((context, widgetX, widgetY, hovered) -> {
+            painter.paint(context, widgetX, widgetY, hovered);
+            if (hovered && tooltip != null)
+                context.drawTooltip(tooltip.get(), (int) context.getMouseX(), (int) context.getMouseY());
+        }, true);
+
+        panel.e(widget, element -> {
+            element.layout().fixedSize(width, height).margin(x, y, 0, 0);
+            element.onClick(event -> {
+                if (event.button() != LEFT_BUTTON && !(secondary && event.button() == RIGHT_BUTTON))
+                    return false;
+
+                getMc().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                onClick.accept(event.button());
+                return true;
+            });
+        });
     }
 
-    @Override
-    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        this.mouseX = mouseX;
-        this.mouseY = mouseY;
-
-        this.drawDefaultBackground();
-        super.drawScreen(mouseX, mouseY, partialTicks);
-        this.renderHoveredToolTip(mouseX, mouseY);
+    /**
+     * Sends a button press to the server's menu.
+     */
+    protected void press(int buttonId) {
+        getMc().gameMode.handleInventoryButtonClick(getMenu().containerId, buttonId);
     }
 
-    @Override
-    protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
-        this.lastClick = mouseButton;
-        super.mouseClicked(mouseX, mouseY, mouseButton);
-
-        if (mouseButton == 1) {
-            for (GuiButton buttonIn : buttonList) {
-                if (!(buttonIn instanceof GuiTeckleButton))
-                    continue;
-                GuiTeckleButton button = (GuiTeckleButton) buttonIn;
-                if (button.acceptsSecondaryClick() && button.mousePressed(this.mc, mouseX, mouseY)) {
-                    button.playPressSound(this.mc.getSoundHandler());
-                    this.actionPerformed(button);
-                }
-            }
-        }
+    /**
+     * Draws part of the GUI's texture.
+     */
+    protected void blit(int x, int y, int u, int v, int width, int height) {
+        blit(x, y, u, v, width, height, -1);
     }
 
-    @Override
-    protected void actionPerformed(GuiButton button) throws IOException {
-        if (button instanceof GuiTeckleButton) {
-            ((GuiTeckleButton) button).performAction(mouseX, mouseY, lastClick);
-        }
+    protected void blit(int x, int y, int u, int v, int width, int height, int colour) {
+        getActiveGuiGraphics().blit(RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, width, height,
+                TEXTURE_SIZE, TEXTURE_SIZE, colour);
     }
 
-    public abstract ResourceLocation getBackgroundTexture();
+    /**
+     * Draws part of the GUI's texture tinted with a dye colour.
+     */
+    protected void blit(int x, int y, int u, int v, int width, int height, DyeColor colour) {
+        blit(x, y, u, v, width, height, colour.getTextureDiffuseColor());
+    }
+
+    protected void item(ItemStack stack, int x, int y) {
+        getActiveGuiGraphics().item(stack, x, y);
+    }
+
+    protected void centeredText(Component text, int x, int y) {
+        getActiveGuiGraphics().text(getFont(), text, x - getFont().width(text) / 2, y, 0xFF404040, false);
+    }
 }

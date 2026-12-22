@@ -16,63 +16,35 @@
 
 package com.tridevmc.teckle.client.gui;
 
+import com.tridevmc.compound.ui.scope.ICompositionScope;
 import com.tridevmc.teckle.client.gui.base.GuiTeckle;
 import com.tridevmc.teckle.common.container.ContainerAlloyFurnace;
 import com.tridevmc.teckle.common.tile.TileAlloyFurnace;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
 
-public class GuiAlloyFurnace extends GuiTeckle {
+public class GuiAlloyFurnace extends GuiTeckle<ContainerAlloyFurnace> {
 
-    public final TileAlloyFurnace alloyFurnace;
-
-    public GuiAlloyFurnace(TileAlloyFurnace tile, EntityPlayer player) {
-        super(new ContainerAlloyFurnace(tile, player));
-        this.alloyFurnace = tile;
+    public GuiAlloyFurnace(ContainerAlloyFurnace menu, Inventory inventory, Component title) {
+        super(menu, inventory, title, "alloyfurnace", 166);
     }
 
     @Override
-    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        this.drawDefaultBackground();
-        super.drawScreen(mouseX, mouseY, partialTicks);
-        this.renderHoveredToolTip(mouseX, mouseY);
+    protected void composeWidgets(ICompositionScope panel) {
+        overlay(panel, (context, x, y, hovered) -> {
+            ContainerAlloyFurnace menu = getMenu();
+            int fuelBurnTime = menu.fuelBurnTime.getAsInt();
+            if (fuelBurnTime > 0) {
+                // Lit.
+                int fuelWorth = Math.max(menu.currentFuelWorth.getAsInt(), 1);
+                int burnLeft = fuelBurnTime * 13 / fuelWorth;
+                blit(x + 19, y + 34 + 12 - burnLeft, 176, 12 - burnLeft, 14, burnLeft + 1);
+            }
+
+            int cookTime = menu.cookTime.getAsInt();
+            int progress = cookTime == 0 ? 23 : cookTime * 24 / TileAlloyFurnace.COOK_TIME;
+            if (progress < 23)
+                blit(x + 108, y + 33, 177, 14, 23 - progress, 17);
+        });
     }
-
-    @Override
-    public ResourceLocation getBackgroundTexture() {
-        return new ResourceLocation("teckle", "textures/gui/alloyfurnace.png");
-    }
-
-    @Override
-    protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
-        super.drawGuiContainerForegroundLayer(mouseX, mouseY);
-
-        int i = (this.width - this.xSize) / 2;
-        int j = (this.height - this.ySize) / 2;
-
-        if (alloyFurnace.fuelBurnTime > 0) {
-            // Lit.
-
-            int k = this.getBurnLeftScaled(13);
-            this.drawTexturedModalRect(i + 19, j + 34 + 12 - k, 176, 12 - k, 14, k + 1);
-        }
-
-        int l = this.getCookProgressScaled(24);
-        if (alloyFurnace.cookTime == 0)
-            l = 23;
-        this.drawTexturedModalRect(i + 108, j + 33, 177, 14, 23 - l, 17);
-    }
-
-    private int getCookProgressScaled(int pixels) {
-        int i = this.alloyFurnace.cookTime;
-        int j = 200;
-        return i != 0 ? i * pixels / j : 0;
-    }
-
-    private int getBurnLeftScaled(int pixels) {
-        int divisor = this.alloyFurnace.currentFuelWorth != 0 ? this.alloyFurnace.currentFuelWorth : 1;
-
-        return this.alloyFurnace.fuelBurnTime * pixels / divisor;
-    }
-
 }

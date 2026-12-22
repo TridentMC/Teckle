@@ -1,189 +1,54 @@
 package com.tridevmc.teckle.client.gui;
 
+import com.tridevmc.compound.ui.scope.ICompositionScope;
 import com.tridevmc.teckle.client.gui.base.GuiTeckle;
-import com.tridevmc.teckle.client.gui.base.GuiTeckleButton;
 import com.tridevmc.teckle.common.container.ContainerRetriever;
-import com.tridevmc.teckle.common.helper.ColourHelper;
-import com.tridevmc.teckle.common.network.messages.serverbound.RetrieverColourChangeMessage;
-import com.tridevmc.teckle.common.network.messages.serverbound.RetrieverMatchCountMessage;
-import com.tridevmc.teckle.common.network.messages.serverbound.RetrieverSelectorModeChangeMessage;
-import com.tridevmc.teckle.common.tile.retriever.TileRetriever;
-import com.mojang.realmsclient.gui.ChatFormatting;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.resources.I18n;
-import net.minecraft.entity.passive.EntitySheep;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.EnumDyeColor;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.DyeColor;
 
-public class GuiRetriever extends GuiTeckle {
+import java.util.List;
+import java.util.function.BooleanSupplier;
 
-    public final TileRetriever retriever;
+public class GuiRetriever extends GuiTeckle<ContainerRetriever> {
 
-    public GuiRetriever(TileRetriever tile, EntityPlayer player) {
-        super(new ContainerRetriever(tile, player));
-        this.retriever = tile;
+    public GuiRetriever(ContainerRetriever menu, Inventory inventory, Component title) {
+        super(menu, inventory, title, "retriever", 166);
     }
 
     @Override
-    public void registerButtons() {
-        addButton(new GuiColourPicker(1, guiLeft + 115, guiTop + 61));
-        addButton(new GuiMatchSizeMode(2, guiLeft + 45, guiTop + 38));
-        addButton(new GuiRetrieverMode(3, guiLeft + 45, guiTop + 54));
-    }
-
-    @Override
-    public ResourceLocation getBackgroundTexture() {
-        return new ResourceLocation("teckle", "textures/gui/retriever.png");
-    }
-
-
-    @Override
-    protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
-        if (retriever.useSelector()) {
-            mc.getTextureManager().bindTexture(new ResourceLocation("teckle", "textures/gui/retriever.png"));
-            int x = 61;
-            int y = 16;
-            int xOffset = 176;
-            int yOffset = 57;
-
-            x += (retriever.getSelectorPosition() % 3) * 18;
-            y += (retriever.getSelectorPosition() / 3) * 18;
-
-            this.drawTexturedModalRect(x, y, xOffset, yOffset, 18, 18);
-        }
-
-        super.drawGuiContainerForegroundLayer(mouseX, mouseY);
-    }
-
-    private void drawButtonBase(GuiTeckleButton b, Minecraft mc, int mouseX, int mouseY) {
-        b.checkHovered(mouseX, mouseY);
-        mc.getTextureManager().bindTexture(new ResourceLocation("teckle", "textures/gui/retriever.png"));
-        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-        int yOffset = 9;
-        int xOffset = 176;
-        if (b.isMouseOver())
-            xOffset += 16;
-
-        this.drawTexturedModalRect(b.x, b.y, xOffset, yOffset, b.width, b.height);
-    }
-
-    public class GuiRetrieverMode extends GuiTeckleButton {
-        public GuiRetrieverMode(int buttonId, int x, int y) {
-            super(buttonId, x, y, 16, 16, "");
-        }
-
-        @Override
-        public void drawButton(Minecraft mc, int mouseX, int mouseY, float partialTicks) {
-            if (this.visible) {
-                drawButtonBase(this, mc, mouseX, mouseY);
-                this.drawButtonOverlay();
+    protected void composeWidgets(ICompositionScope panel) {
+        overlay(panel, (context, x, y, hovered) -> {
+            if (getMenu().useSelector()) {
+                int position = getMenu().getSelectorPosition();
+                blit(x + 61 + (position % 3) * 18, y + 16 + (position / 3) * 18, 176, 57, 18, 18);
             }
-        }
+        });
 
-        public void drawButtonOverlay() {
-            int yOffset = 9 + 16;
-            int xOffset = 176;
-            xOffset = retriever.useSelector() ? xOffset + 16 : xOffset;
+        button(panel, 115, 61, 9, 9, (context, x, y, hovered) -> {
+            blit(x, y, 176, 0, 9, 9);
+            DyeColor colour = getMenu().getColour();
+            if (colour != null)
+                blit(x + 1, y + 1, 186, 1, 7, 7, colour);
+        }, true, null, mouseButton -> press(mouseButton == 1
+                ? ContainerRetriever.PREVIOUS_COLOUR_BUTTON : ContainerRetriever.NEXT_COLOUR_BUTTON));
 
-            this.drawTexturedModalRect(this.x, this.y, xOffset, yOffset, this.width, this.height);
-        }
-
-        @Override
-        public void performAction(int mouseX, int mouseY, int mouseButton) {
-            retriever.setUseSelector(!retriever.useSelector());
-            new RetrieverSelectorModeChangeMessage(retriever.getPos(), retriever.useSelector()).sendToServer();
-        }
-
-        @Override
-        public void drawHover(Minecraft mc, int mouseX, int mouseY) {
-            if (!visible)
-                return;
-
-            if (isMouseOver()) {
-                String baseString = "retrievermode." + (retriever.useSelector() ? "selector" : "noselector");
-                String title = ChatFormatting.BOLD.toString();
-                title += I18n.format(baseString);
-                String tooltip = I18n.format(baseString + ".tooltip");
-                GuiRetriever.this.drawHoveringText(java.util.Arrays.asList(title, tooltip), mouseX, mouseY);
-            }
-        }
-
+        toggle(panel, 45, 38, 41, () -> getMenu().matchCount(), "matchcount", "ignorecount",
+                ContainerRetriever.MATCH_COUNT_BUTTON);
+        toggle(panel, 45, 54, 25, () -> getMenu().useSelector(), "selector", "noselector",
+                ContainerRetriever.SELECTOR_BUTTON);
     }
 
-    public class GuiMatchSizeMode extends GuiTeckleButton {
-        public GuiMatchSizeMode(int buttonId, int x, int y) {
-            super(buttonId, x, y, 16, 16, "");
-        }
-
-        @Override
-        public void drawButton(Minecraft mc, int mouseX, int mouseY, float partialTicks) {
-            if (this.visible) {
-                drawButtonBase(this, mc, mouseX, mouseY);
-                this.drawButtonOverlay();
-            }
-        }
-
-        public void drawButtonOverlay() {
-            int yOffset = 9 + 16 + 16;
-            int xOffset = 176;
-            xOffset = retriever.matchCount() ? xOffset + 16 : xOffset;
-
-            this.drawTexturedModalRect(this.x, this.y, xOffset, yOffset, this.width, this.height);
-        }
-
-        @Override
-        public void performAction(int mouseX, int mouseY, int mouseButton) {
-            retriever.setMatchCount(!retriever.matchCount());
-            new RetrieverMatchCountMessage(retriever.getPos(), retriever.matchCount()).sendToServer();
-        }
-
-        @Override
-        public void drawHover(Minecraft mc, int mouseX, int mouseY) {
-            if (!visible)
-                return;
-
-            if (isMouseOver()) {
-                String baseString = "retrievermode." + (retriever.matchCount() ? "matchcount" : "ignorecount");
-                String title = ChatFormatting.BOLD.toString();
-                title += I18n.format(baseString);
-                String tooltip = I18n.format(baseString + ".tooltip");
-                GuiRetriever.this.drawHoveringText(java.util.Arrays.asList(title, tooltip), mouseX, mouseY);
-            }
-        }
-    }
-
-    public class GuiColourPicker extends GuiTeckleButton {
-        public GuiColourPicker(int buttonId, int x, int y) {
-            super(buttonId, x, y, 9, 9, "");
-            this.enableSecondaryClick();
-        }
-
-        @Override
-        public void drawButton(Minecraft mc, int mouseX, int mouseY, float partialTicks) {
-            if (this.visible) {
-                mc.getTextureManager().bindTexture(new ResourceLocation("teckle", "textures/gui/retriever.png"));
-                GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-                int yOffset = 0;
-                int xOffset = 176;
-                this.drawTexturedModalRect(this.x, this.y, xOffset, yOffset, this.width, this.height);
-                EnumDyeColor colour = GuiRetriever.this.retriever.outputTile.getColour();
-                if (colour != null) {
-                    float[] sheepColour = EntitySheep.getDyeRgb(colour);
-                    GlStateManager.pushMatrix();
-                    GlStateManager.color(sheepColour[0], sheepColour[1], sheepColour[2]);
-                    this.drawTexturedModalRect(this.x + 1, this.y + 1, xOffset + 10, yOffset + 1, this.width - 2, this.height - 2);
-                    GlStateManager.popMatrix();
-                }
-            }
-        }
-
-        @Override
-        public void performAction(int mouseX, int mouseY, int mouseButton) {
-            EnumDyeColor colour = ColourHelper.cycleColour(retriever.getColour(), mouseButton == 1);
-            retriever.setColour(colour);
-            new RetrieverColourChangeMessage(retriever.getPos(), colour).sendToServer();
-        }
+    private void toggle(ICompositionScope panel, int x, int y, int iconV, BooleanSupplier enabled,
+                        String enabledKey, String disabledKey, int buttonId) {
+        button(panel, x, y, 16, 16, (context, widgetX, widgetY, hovered) -> {
+            blit(widgetX, widgetY, hovered ? 192 : 176, 9, 16, 16);
+            blit(widgetX, widgetY, enabled.getAsBoolean() ? 192 : 176, iconV, 16, 16);
+        }, false, () -> {
+            String key = "retrievermode." + (enabled.getAsBoolean() ? enabledKey : disabledKey);
+            return List.of(Component.translatable(key).withStyle(ChatFormatting.BOLD),
+                    Component.translatable(key + ".tooltip"));
+        }, mouseButton -> press(buttonId));
     }
 }

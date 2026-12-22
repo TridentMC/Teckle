@@ -16,70 +16,27 @@
 
 package com.tridevmc.teckle.client.gui;
 
+import com.tridevmc.compound.ui.scope.ICompositionScope;
 import com.tridevmc.teckle.client.gui.base.GuiTeckle;
-import com.tridevmc.teckle.client.gui.base.GuiTeckleButton;
 import com.tridevmc.teckle.common.container.ContainerFilter;
-import com.tridevmc.teckle.common.helper.ColourHelper;
-import com.tridevmc.teckle.common.network.messages.serverbound.FilterColourChangeMessage;
-import com.tridevmc.teckle.common.tile.TileFilter;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.entity.passive.EntitySheep;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.EnumDyeColor;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.DyeColor;
 
-public class GuiFilter extends GuiTeckle {
+public class GuiFilter extends GuiTeckle<ContainerFilter> {
 
-    public final TileFilter filter;
-    private GuiColourPicker colourPicker;
-
-    public GuiFilter(TileFilter tile, EntityPlayer player) {
-        super(new ContainerFilter(tile, player));
-        this.filter = tile;
+    public GuiFilter(ContainerFilter menu, Inventory inventory, Component title) {
+        super(menu, inventory, title, "filter", 166);
     }
 
     @Override
-    public void registerButtons() {
-        colourPicker = new GuiColourPicker(1, guiLeft + 115, guiTop + 61);
-        addButton(colourPicker);
-    }
-
-    @Override
-    public ResourceLocation getBackgroundTexture() {
-        return new ResourceLocation("teckle", "textures/gui/filter.png");
-    }
-
-    public class GuiColourPicker extends GuiTeckleButton {
-        public GuiColourPicker(int buttonId, int x, int y) {
-            super(buttonId, x, y, 9, 9, "");
-            this.enableSecondaryClick();
-        }
-
-        @Override
-        public void drawButton(Minecraft mc, int mouseX, int mouseY, float partialTicks) {
-            if (this.visible) {
-                mc.getTextureManager().bindTexture(new ResourceLocation("teckle", "textures/gui/filter.png"));
-                GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-                int yOffset = 0;
-                int xOffset = 176;
-                this.drawTexturedModalRect(this.x, this.y, xOffset, yOffset, this.width, this.height);
-
-                if (GuiFilter.this.filter.colour != null) {
-                    float[] sheepColour = EntitySheep.getDyeRgb(GuiFilter.this.filter.colour);
-                    GlStateManager.pushMatrix();
-                    GlStateManager.color(sheepColour[0], sheepColour[1], sheepColour[2]);
-                    this.drawTexturedModalRect(this.x + 1, this.y + 1, xOffset + 10, yOffset + 1, this.width - 2, this.height - 2);
-                    GlStateManager.popMatrix();
-                }
-            }
-        }
-
-        @Override
-        public void performAction(int mouseX, int mouseY, int mouseButton) {
-            EnumDyeColor colour = ColourHelper.cycleColour(filter.colour, mouseButton == 1);
-            filter.colour = colour;
-            new FilterColourChangeMessage(filter.getPos(), colour).sendToServer();
-        }
+    protected void composeWidgets(ICompositionScope panel) {
+        button(panel, 115, 61, 9, 9, (context, x, y, hovered) -> {
+            blit(x, y, 176, 0, 9, 9);
+            DyeColor colour = getMenu().getColour();
+            if (colour != null)
+                blit(x + 1, y + 1, 186, 1, 7, 7, colour);
+        }, true, null, mouseButton -> press(mouseButton == 1
+                ? ContainerFilter.PREVIOUS_COLOUR_BUTTON : ContainerFilter.NEXT_COLOUR_BUTTON));
     }
 }

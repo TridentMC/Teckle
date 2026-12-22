@@ -18,14 +18,14 @@ package com.tridevmc.teckle.client.worldnetwork;
 
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import com.tridevmc.teckle.common.worldnetwork.common.pathing.WorldNetworkPath;
-import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * Created by darkevilmac on 4/2/2017.
  */
 public class DummyNetworkTraveller extends WorldNetworkTraveller {
 
-    public DummyNetworkTraveller(NBTTagCompound data, WorldNetworkPath path) {
+    public DummyNetworkTraveller(CompoundTag data, WorldNetworkPath path) {
         super(data);
         this.data = data;
         this.activePath = path;

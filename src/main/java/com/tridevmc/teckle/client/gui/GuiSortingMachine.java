@@ -16,424 +16,107 @@
 
 package com.tridevmc.teckle.client.gui;
 
+import com.tridevmc.compound.ui.scope.ICompositionScope;
 import com.tridevmc.teckle.client.gui.base.GuiTeckle;
-import com.tridevmc.teckle.client.gui.base.GuiTeckleButton;
-import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.container.ContainerSortingMachine;
-import com.tridevmc.teckle.common.helper.ColourHelper;
-import com.tridevmc.teckle.common.network.messages.serverbound.SortingMachineColourChangeMessage;
-import com.tridevmc.teckle.common.network.messages.serverbound.SortingMachineDefaultRouteChangeMessage;
-import com.tridevmc.teckle.common.network.messages.serverbound.SortingMachinePullModeChangeMessage;
-import com.tridevmc.teckle.common.network.messages.serverbound.SortingMachineSortModeChangeMessage;
 import com.tridevmc.teckle.common.tile.sortingmachine.TileSortingMachine;
-import com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode.PullMode;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode.SortMode;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode.SortModeType;
-import com.mojang.realmsclient.gui.ChatFormatting;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.client.resources.I18n;
-import net.minecraft.entity.passive.EntitySheep;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.EnumDyeColor;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.DyeColor;
+import org.joml.Vector2i;
 
-import javax.vecmath.Point2i;
-import java.util.Arrays;
+import java.util.List;
 
-public class GuiSortingMachine extends GuiTeckle {
+public class GuiSortingMachine extends GuiTeckle<ContainerSortingMachine> {
 
-    public EntityPlayer player;
-    public TileSortingMachine sortingMachine;
-
-    public GuiSortingMachine(TileSortingMachine tileSortingMachine, EntityPlayer player) {
-        super(new ContainerSortingMachine(tileSortingMachine, player));
-        this.player = player;
-        this.sortingMachine = tileSortingMachine;
-
-        this.xSize = 176;
-        this.ySize = 242;
+    public GuiSortingMachine(ContainerSortingMachine menu, Inventory inventory, Component title) {
+        super(menu, inventory, title, "sortingmachine", 242);
     }
 
     @Override
-    public void registerButtons() {
-        for (int i = 0; i < 8; i++) {
-            int xS = 10 + ((i & 3) * 40);
-            int yS = 61 + (i > 3 ? 62 : 0);
-
-            addButton(new GuiColourPicker(i, i, guiLeft + xS, guiTop + yS));
-        }
-
-        addButton(new GuiSortTypeSelector(8, guiLeft + 10, guiTop + 134));
-        addButton(new GuiSortModeSelector(9, guiLeft + 40, guiTop + 134));
-        addButton(new GuiDefaultRouteSelector(10, guiLeft + 64, guiTop + 137));
-
-        if (sortingMachine.getSource() != null) {
-            addButton(new GuiPullModeSelector(11, guiLeft + 150, guiTop + 130));
-        }
-    }
-
-    /**
-     * Draw the foreground layer for the GuiContainer (everything in front of the items)
-     *
-     * @param mouseX
-     * @param mouseY
-     */
-    @Override
-    protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
-        int selectorPosition = sortingMachine.getSelectorPos();
-        if (selectorPosition != -1) {
-            int textureX = 176;
-            int textureY = 90;
-
-            int posX = 8 + ((selectorPosition & 3) * 40);
-            int posY = 5;
-
-            if (selectorPosition > 3) {
-                posY += 60;
-            }
-
-            Minecraft.getMinecraft().getTextureManager().bindTexture(getBackgroundTexture());
-            this.drawTexturedModalRect(posX, posY, textureX, textureY, 40, 57);
-        }
-
-        super.drawGuiContainerForegroundLayer(mouseX, mouseY);
-        hoverableButtons.forEach(button -> {
-            if (button instanceof GuiColourPicker) {
-                if (mouseX >= button.x && mouseX <= button.x + button.width) {
-                    if (mouseY >= button.y && mouseY <= button.y + button.height) {
-                        GlStateManager.pushMatrix();
-                        String text = I18n.format("tooltip.teckle.colorpicker.none");
-                        EnumDyeColor color = GuiSortingMachine.this.sortingMachine.colours[((GuiColourPicker) button).colourIndex];
-                        if (color != null) {
-                            text = I18n.format("item.fireworksCharge." + color.getTranslationKey());
-                        }
-                        drawHoveringText(text, mouseX - guiLeft, mouseY - guiTop);
-                        RenderHelper.disableStandardItemLighting();
-                        GlStateManager.popMatrix();
-                    }
-                }
-            }
+    protected void composeWidgets(ICompositionScope panel) {
+        overlay(panel, (context, x, y, hovered) -> {
+            int selector = getMenu().getSelectorPosition();
+            if (selector != -1)
+                blit(x + 8 + (selector & 3) * 40, y + (selector > 3 ? 65 : 5), 176, 90, 40, 57);
         });
-    }
 
-    @Override
-    public ResourceLocation getBackgroundTexture() {
-        return new ResourceLocation("teckle", "textures/gui/sortingmachine.png");
-    }
-
-    public class GuiColourPicker extends GuiTeckleButton {
-
-        public int colourIndex = 0;
-
-        public GuiColourPicker(int buttonId, int colourIndex, int x, int y) {
-            super(buttonId, x, y, 36, 5, "");
-            this.colourIndex = colourIndex;
-            this.enableSecondaryClick();
+        for (int i = 0; i < 8; i++) {
+            compartmentColour(panel, i);
         }
-
-        @Override
-        public void drawButton(Minecraft mc, int mouseX, int mouseY, float partialTicks) {
-            if (this.visible) {
-                mc.getTextureManager().bindTexture(new ResourceLocation("teckle", "textures/gui/sortingmachine.png"));
-                GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-                int yOffset = 5;
-                int xOffset = 176;
-                this.drawTexturedModalRect(this.x, this.y, xOffset, yOffset, this.width, this.height);
-
-                if (GuiSortingMachine.this.sortingMachine.colours[colourIndex] != null) {
-                    float[] sheepColour = EntitySheep.getDyeRgb(GuiSortingMachine.this.sortingMachine.colours[colourIndex]);
-                    GlStateManager.pushMatrix();
-                    GlStateManager.color(sheepColour[0], sheepColour[1], sheepColour[2]);
-                    this.drawTexturedModalRect(this.x + 1, this.y + 1, xOffset + 1, yOffset - 4, this.width - 2, this.height - 2);
-                    GlStateManager.popMatrix();
-                }
-            }
-        }
-
-        @Override
-        public void performAction(int mouseX, int mouseY, int mouseButton) {
-            // Adjust the colour of a compartment.
-            EnumDyeColor colour = ColourHelper.cycleColour(sortingMachine.colours[colourIndex], mouseButton == 1);
-            sortingMachine.colours[this.colourIndex] = colour;
-            new SortingMachineColourChangeMessage(sortingMachine.getPos(), this.colourIndex, colour).sendToServer();
+        sortTypeSelector(panel);
+        sortModeSelector(panel);
+        defaultRouteSelector(panel);
+        if (getMenu().tile.getSource() != null) {
+            pullModeSelector(panel);
         }
     }
 
-    public class GuiDefaultRouteSelector extends GuiTeckleButton {
+    private void compartmentColour(ICompositionScope panel, int compartment) {
+        int x = 10 + (compartment & 3) * 40;
+        int y = 61 + (compartment > 3 ? 62 : 0);
+        button(panel, x, y, 36, 5, (context, widgetX, widgetY, hovered) -> {
+            blit(widgetX, widgetY, 176, 5, 36, 5);
+            DyeColor colour = getMenu().getColour(compartment);
+            if (colour != null)
+                blit(widgetX + 1, widgetY + 1, 177, 1, 34, 3, colour);
+        }, true, () -> {
+            DyeColor colour = getMenu().getColour(compartment);
+            return List.of(colour == null
+                    ? Component.translatable("tooltip.teckle.colorpicker.none")
+                    : Component.translatable("item.minecraft.firework_star." + colour.getName()));
+        }, mouseButton -> press(compartment * 2 + mouseButton));
+    }
 
-        public GuiDefaultRouteSelector(int buttonId, int x, int y) {
-            super(buttonId, x, y, 9, 9, "");
-            this.enableSecondaryClick();
-        }
+    private void sortTypeSelector(ICompositionScope panel) {
+        button(panel, 10, 134, 16, 16, (context, x, y, hovered) -> {
+            blit(x, y, hovered ? 192 : 176, 10, 16, 16);
+            Vector2i icon = getMenu().getSortMode().getSortModeType().textureOffset();
+            blit(x, y, icon.x, icon.y, 16, 16);
+        }, false, () -> List.of(Component.translatable(getMenu().getSortMode().type.getTranslationKey())
+                .withStyle(ChatFormatting.BOLD)), mouseButton -> press(ContainerSortingMachine.SORT_TYPE_BUTTON));
+    }
 
-        @Override
-        public void drawButton(Minecraft mc, int mouseX, int mouseY, float partialTicks) {
-            if (this.visible) {
-                this.hovered = mouseX >= this.x && mouseY >= this.y && mouseX < this.x + this.width && mouseY < this.y + this.height;
+    private void sortModeSelector(ICompositionScope panel) {
+        button(panel, 40, 134, 16, 16, (context, x, y, hovered) -> {
+            blit(x, y, hovered ? 192 : 176, 10, 16, 16);
+            SortMode mode = getMenu().getSortMode();
+            Vector2i icon = mode.getSortModeType().textureOffset();
+            int offset = mode.type == SortModeType.SLOT ? (mode.getID() - 2) * 16 : mode.getID() * 16 + 16;
+            blit(x, y, icon.x, icon.y + offset, 16, 16);
+        }, false, () -> {
+            String key = getMenu().getSortMode().getTranslationKey();
+            return List.of(Component.translatable(key).withStyle(ChatFormatting.BOLD),
+                    Component.translatable(key + ".tooltip"));
+        }, mouseButton -> press(ContainerSortingMachine.SORT_MODE_BUTTON));
+    }
 
-                mc.getTextureManager().bindTexture(new ResourceLocation("teckle", "textures/gui/sortingmachine.png"));
-                GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-                int yOffset = 0;
-                int xOffset = 230;
-
-                if (!sortingMachine.defaultRoute.isColoured()) {
-                    xOffset -= 18;
-                    if (sortingMachine.defaultRoute.isBlocked()) {
-                        xOffset += 9;
-                    }
-                }
-
-                this.drawTexturedModalRect(this.x, this.y, xOffset, yOffset, this.width, this.height);
-                if (sortingMachine.defaultRoute.isColoured()) {
-                    float[] sheepColour = EntitySheep.getDyeRgb(sortingMachine.defaultRoute.getColour());
-                    GlStateManager.pushMatrix();
-                    GlStateManager.color(sheepColour[0], sheepColour[1], sheepColour[2]);
-                    this.drawTexturedModalRect(this.x + 1, this.y + 1, xOffset + 1, yOffset + 1, this.width - 2, this.height - 2);
-                    GlStateManager.popMatrix();
-                }
-            }
-        }
-
-        @Override
-        public void drawHover(Minecraft mc, int mouseX, int mouseY) {
-            if (!visible)
-                return;
-
-            if (sortingMachine.getSortMode() != null) {
-                if (isMouseOver()) {
-                    GuiSortingMachine.this.drawHoveringText(ChatFormatting.BOLD + I18n.format(sortingMachine.defaultRoute.getName()), mouseX, mouseY);
-                }
-            }
-        }
-
-        @Override
-        public void performAction(int mouseX, int mouseY, int mouseButton) {
-            // Adjust the default route.
-            TileSortingMachine.DefaultRoute defaultRoute = sortingMachine.defaultRoute;
-            int selectedMode = defaultRoute.getMetadata();
-
-            if (mouseButton != 1) {
-                if (selectedMode < TileSortingMachine.DefaultRoute.values().length - 1) {
-                    selectedMode++;
-                } else if (selectedMode == TileSortingMachine.DefaultRoute.values().length - 1) {
-                    selectedMode = 0;
-                }
+    private void defaultRouteSelector(ICompositionScope panel) {
+        button(panel, 64, 137, 9, 9, (context, x, y, hovered) -> {
+            TileSortingMachine.DefaultRoute route = getMenu().getDefaultRoute();
+            if (route.isColoured()) {
+                blit(x, y, 230, 0, 9, 9);
+                blit(x + 1, y + 1, 231, 1, 7, 7, route.getColour());
             } else {
-                if (selectedMode > 0) {
-                    selectedMode--;
-                } else if (selectedMode == 0) {
-                    selectedMode = TileSortingMachine.DefaultRoute.values().length - 1;
-                }
+                blit(x, y, route.isBlocked() ? 221 : 212, 0, 9, 9);
             }
-
-            sortingMachine.defaultRoute = TileSortingMachine.DefaultRoute.byMetadata(selectedMode);
-            new SortingMachineDefaultRouteChangeMessage(selectedMode, sortingMachine.getPos()).sendToServer();
-        }
+        }, true, () -> List.of(Component.translatable(getMenu().getDefaultRoute().getName())
+                .withStyle(ChatFormatting.BOLD)), mouseButton -> press(mouseButton == 1
+                ? ContainerSortingMachine.PREVIOUS_ROUTE_BUTTON : ContainerSortingMachine.NEXT_ROUTE_BUTTON));
     }
 
-    public class GuiSortTypeSelector extends GuiTeckleButton {
-
-        public GuiSortTypeSelector(int buttonId, int x, int y) {
-            super(buttonId, x, y, 16, 16, "");
-        }
-
-        @Override
-        public void drawButton(Minecraft mc, int mouseX, int mouseY, float partialTicks) {
-            if (this.visible) {
-                this.hovered = mouseX >= this.x && mouseY >= this.y && mouseX < this.x + this.width && mouseY < this.y + this.height;
-
-                mc.getTextureManager().bindTexture(new ResourceLocation("teckle", "textures/gui/sortingmachine.png"));
-                GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-                int yOffset = 10;
-                int xOffset = 176;
-                if (isMouseOver()) {
-                    xOffset += 16;
-                }
-
-                this.drawTexturedModalRect(this.x, this.y, xOffset, yOffset, this.width, this.height);
-
-                if (sortingMachine.getSortMode() != null) {
-                    Point2i modeOffset = sortingMachine.getSortMode().getSortModeType().textureOffset();
-                    this.drawTexturedModalRect(this.x, this.y, modeOffset.x, modeOffset.y, this.width, this.height);
-                }
-            }
-        }
-
-        @Override
-        public void drawHover(Minecraft mc, int mouseX, int mouseY) {
-            if (!visible)
-                return;
-
-            if (sortingMachine.getSortMode() != null) {
-                if (isMouseOver()) {
-                    GuiSortingMachine.this.drawHoveringText(ChatFormatting.BOLD + I18n.format(sortingMachine.getSortMode().type.getTranslationKey()), mouseX, mouseY);
-                }
-            }
-        }
-
-        @Override
-        public void performAction(int mouseX, int mouseY, int mouseButton) {
-            // Change the sort type, and the mode to match.
-            try {
-                if (sortingMachine.getSortMode().type == SortModeType.COMPARTMENT) {
-                    sortingMachine.setSortMode(SortModeType.SLOT.getDefaultMode().newInstance());
-                } else {
-                    sortingMachine.setSortMode(SortModeType.COMPARTMENT.getDefaultMode().newInstance());
-                }
-                new SortingMachineSortModeChangeMessage(sortingMachine.getSortMode().getID(), sortingMachine.getPos()).sendToServer();
-            } catch (Exception e) {
-                TeckleLog.error("Failed to change mode type in sortingmachine gui, ", e);
-            }
-        }
-    }
-
-    public class GuiSortModeSelector extends GuiTeckleButton {
-
-        public GuiSortModeSelector(int buttonId, int x, int y) {
-            super(buttonId, x, y, 16, 16, "");
-        }
-
-        @Override
-        public void drawButton(Minecraft mc, int mouseX, int mouseY, float partialTicks) {
-            if (this.visible) {
-                this.hovered = mouseX >= this.x && mouseY >= this.y && mouseX < this.x + this.width && mouseY < this.y + this.height;
-
-                mc.getTextureManager().bindTexture(new ResourceLocation("teckle", "textures/gui/sortingmachine.png"));
-                GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-                int yOffset = 10;
-                int xOffset = 176;
-                if (isMouseOver()) {
-                    xOffset += 16;
-                }
-
-                this.drawTexturedModalRect(this.x, this.y, xOffset, yOffset, this.width, this.height);
-
-                if (sortingMachine.getSortMode() != null) {
-                    Point2i modeOffset = sortingMachine.getSortMode().getSortModeType().textureOffset();
-                    int additionalYOffset = (sortingMachine.getSortMode().getID() * 16);
-                    if (sortingMachine.getSortMode().type == SortModeType.SLOT) {
-                        additionalYOffset = ((sortingMachine.getSortMode().getID() - 2) * 16);
-                    } else {
-                        additionalYOffset += 16;
-                    }
-                    this.drawTexturedModalRect(this.x, this.y, modeOffset.x, modeOffset.y + additionalYOffset, this.width, this.height);
-                }
-            }
-        }
-
-        @Override
-        public void drawHover(Minecraft mc, int mouseX, int mouseY) {
-            if (!visible)
-                return;
-
-            if (sortingMachine.getSortMode() != null) {
-                if (isMouseOver()) {
-                    GuiSortingMachine.this.drawHoveringText(Arrays.asList(ChatFormatting.BOLD + I18n.format(sortingMachine.getSortMode().getTranslationKey()),
-                            I18n.format(sortingMachine.getSortMode().getTranslationKey() + ".tooltip")), mouseX, mouseY);
-                }
-            }
-        }
-
-        @Override
-        public void performAction(int mouseX, int mouseY, int mouseButton) {
-            // Actually change the sort mode.
-            int selectedMode = sortingMachine.getSortMode().getID();
-            SortModeType sortModeType = sortingMachine.getSortMode().type;
-
-            if (selectedMode < sortModeType.maxID()) {
-                selectedMode++;
-            } else if (selectedMode == sortModeType.maxID()) {
-                selectedMode = sortModeType.minID();
-            }
-
-            try {
-                sortingMachine.setSortMode(SortMode.SORT_MODES.get(selectedMode).newInstance());
-            } catch (Exception e) {
-                TeckleLog.error("Failed to change sort mode in sortingmachine gui, ", e);
-            }
-
-            new SortingMachineSortModeChangeMessage(selectedMode, sortingMachine.getPos()).sendToServer();
-        }
-    }
-
-    public class GuiPullModeSelector extends GuiTeckleButton {
-
-        public GuiPullModeSelector(int buttonId, int x, int y) {
-            super(buttonId, x, y, 16, 16, "");
-        }
-
-        @Override
-        public void drawButton(Minecraft mc, int mouseX, int mouseY, float partialTicks) {
-            if (this.visible) {
-                this.hovered = mouseX >= this.x && mouseY >= this.y && mouseX < this.x + this.width && mouseY < this.y + this.height;
-
-                mc.getTextureManager().bindTexture(new ResourceLocation("teckle", "textures/gui/sortingmachine.png"));
-                GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-                int yOffset = 10;
-                int xOffset = 176;
-                if (isMouseOver()) {
-                    xOffset += 16;
-                }
-
-                this.drawTexturedModalRect(this.x, this.y, xOffset, yOffset, this.width, this.height);
-
-                if (sortingMachine.getSortMode() != null) {
-                    Point2i modeOffset = sortingMachine.getPullMode().textureOffset();
-                    this.drawTexturedModalRect(this.x, this.y, modeOffset.x, modeOffset.y, this.width, this.height);
-                }
-            }
-        }
-
-        @Override
-        public void drawHover(Minecraft mc, int mouseX, int mouseY) {
-            if (!visible)
-                return;
-
-            if (sortingMachine.getSortMode() != null) {
-                if (isMouseOver()) {
-                    GuiSortingMachine.this.drawHoveringText(Arrays.asList(ChatFormatting.BOLD + I18n.format(sortingMachine.getPullMode().getTranslationKey()),
-                            I18n.format(sortingMachine.getPullMode().getTranslationKey() + ".tooltip")), mouseX, mouseY);
-                }
-            }
-        }
-
-        @Override
-        public void performAction(int mouseX, int mouseY, int mouseButton) {
-            // Change the pull mode.
-            if (sortingMachine.getSource() == null) {
-                buttonList.remove(this);
-                return;
-            }
-            int selectedMode = sortingMachine.getPullMode().getID();
-
-            if (selectedMode < PullMode.PULL_MODES.size() - 1) {
-                selectedMode++;
-            } else if (selectedMode == PullMode.PULL_MODES.size() - 1) {
-                selectedMode = 0;
-            }
-
-            if (PullMode.PULL_MODES.get(selectedMode) == PullMode.SINGLE_SWEEP) {
-                // Prevent us from using an invalid pull mode if possible.
-                if (sortingMachine.getSortMode().getClass() == SortMode.SLOT_ANY_STACK
-                        || sortingMachine.getSortMode().getClass() == SortMode.SLOT_FULL_STACK
-                        || sortingMachine.getSortMode().getClass() == SortMode.COMPARTMENT_FULL_MATCH) {
-                    if (selectedMode < PullMode.PULL_MODES.size() - 1) {
-                        selectedMode++;
-                    } else if (selectedMode == PullMode.PULL_MODES.size() - 1) {
-                        selectedMode = 0;
-                    }
-                }
-            }
-
-            try {
-                sortingMachine.setPullMode(PullMode.PULL_MODES.get(selectedMode).newInstance());
-            } catch (Exception e) {
-                TeckleLog.error("Failed to change pull mode in sortingmachine gui, ", e);
-            }
-
-            new SortingMachinePullModeChangeMessage(selectedMode, sortingMachine.getPos()).sendToServer();
-        }
+    private void pullModeSelector(ICompositionScope panel) {
+        button(panel, 150, 130, 16, 16, (context, x, y, hovered) -> {
+            blit(x, y, hovered ? 192 : 176, 10, 16, 16);
+            Vector2i icon = getMenu().getPullMode().textureOffset();
+            blit(x, y, icon.x, icon.y, 16, 16);
+        }, false, () -> {
+            String key = getMenu().getPullMode().getTranslationKey();
+            return List.of(Component.translatable(key).withStyle(ChatFormatting.BOLD),
+                    Component.translatable(key + ".tooltip"));
+        }, mouseButton -> press(ContainerSortingMachine.PULL_MODE_BUTTON));
     }
 }

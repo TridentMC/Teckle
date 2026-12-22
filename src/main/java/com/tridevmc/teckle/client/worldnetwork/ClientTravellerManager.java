@@ -16,16 +16,19 @@
 
 package com.tridevmc.teckle.client.worldnetwork;
 
-import com.tridevmc.teckle.api.capabilities.CapabilityWorldNetworkTile;
+import com.tridevmc.teckle.common.tile.base.TileNetworkMember;
+import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
+import com.tridevmc.teckle.common.worldnetwork.common.pathing.WorldNetworkPath;
 import net.minecraft.client.Minecraft;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.world.World;
-import net.minecraftforge.event.world.WorldEvent;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.Level;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -36,12 +39,13 @@ import java.util.UUID;
  */
 public class ClientTravellerManager {
 
-    private static List<UUID> travellersToRemove = new ArrayList<>();
-    private static HashMap<UUID, DummyNetworkTraveller> travellers = new HashMap<>();
+    private static final List<UUID> travellersToRemove = new ArrayList<>();
+    private static final HashMap<UUID, DummyNetworkTraveller> travellers = new HashMap<>();
 
     @SubscribeEvent
-    public static void onTickEvent(TickEvent.ClientTickEvent e) {
-        if (e.phase == TickEvent.Phase.END || Minecraft.getMinecraft().world == null || Minecraft.getMinecraft().isGamePaused())
+    public static void onTickEvent(ClientTickEvent.Pre e) {
+        Level clientWorld = Minecraft.getInstance().level;
+        if (clientWorld == null || Minecraft.getInstance().isPaused())
             return;
 
         // Move the travellers between tiles and increase their travelled distance.
@@ -49,51 +53,84 @@ public class ClientTravellerManager {
             if (traveller.travelledDistance >= 1) {
                 if (traveller.nextNode.isEndpoint() || traveller.nextNode == WorldNetworkNode.NONE) {
                     if (traveller.travelledDistance >= 1.25F)
-                        travellersToRemove.add(traveller.data.getUniqueId("id"));
+                        travellersToRemove.add(traveller.getId());
                 } else {
                     traveller.travelledDistance = 0;
                     traveller.previousNode = traveller.currentNode;
                     traveller.currentNode = traveller.nextNode;
                     traveller.nextNode = traveller.activePath.next();
 
-                    World clientWorld = Minecraft.getMinecraft().world;
-                    TileEntity tileAtPrev = clientWorld.getTileEntity(traveller.previousNode.getPosition());
-                    TileEntity tileAtCur = clientWorld.getTileEntity(traveller.currentNode.getPosition());
-
-                    if (CapabilityWorldNetworkTile.isTileNetworked(tileAtPrev))
-                        CapabilityWorldNetworkTile.getTileNetworked(tileAtPrev).removeClientTraveller(traveller.data);
-                    if (CapabilityWorldNetworkTile.isTileNetworked(tileAtCur))
-                        CapabilityWorldNetworkTile.getTileNetworked(tileAtCur).addClientTraveller(traveller);
+                    removeFromTile(clientWorld, traveller.previousNode, traveller.data);
+                    TileNetworkMember tileAtCur = getTile(clientWorld, traveller.currentNode);
+                    if (tileAtCur != null)
+                        tileAtCur.getNetworkTile(null).addClientTraveller(traveller);
                 }
             }
-
             traveller.travelledDistance += (1F / 10F);
         }
 
         // Remove any queued travellers.
         for (UUID id : travellersToRemove) {
-            DummyNetworkTraveller traveller = travellers.get(id);
+            DummyNetworkTraveller traveller = travellers.remove(id);
             if (traveller == null)
                 continue;
-            World clientWorld = Minecraft.getMinecraft().world;
-            TileEntity tileAtPrev = traveller.previousNode != WorldNetworkNode.NONE ? clientWorld.getTileEntity(traveller.previousNode.getPosition()) : null;
-            TileEntity tileAtCur = traveller.currentNode != WorldNetworkNode.NONE ? clientWorld.getTileEntity(traveller.currentNode.getPosition()) : null;
 
-            if (CapabilityWorldNetworkTile.isTileNetworked(tileAtPrev))
-                CapabilityWorldNetworkTile.getTileNetworked(tileAtPrev).removeClientTraveller(traveller.data);
-            if (CapabilityWorldNetworkTile.isTileNetworked(tileAtCur))
-                CapabilityWorldNetworkTile.getTileNetworked(tileAtCur).removeClientTraveller(traveller.data);
+            removeFromTile(clientWorld, traveller.previousNode, traveller.data);
+            removeFromTile(clientWorld, traveller.currentNode, traveller.data);
         }
-        travellersToRemove.forEach(tagCompound -> travellers.remove(tagCompound));
+
         travellersToRemove.clear();
     }
 
     @SubscribeEvent
-    public static void onWorldUnload(WorldEvent.Unload e) {
-        if (e.getWorld().isRemote) {
+    public static void onWorldUnload(LevelEvent.Unload e) {
+        if (e.getLevel().isClientSide()) {
             travellers.clear();
             travellersToRemove.clear();
         }
+    }
+
+    /**
+     * Adds a traveller received from the server.
+     *
+     * @param data              the traveller data.
+     * @param path              the path the traveller is following.
+     * @param current           where the traveller currently is if the server didn't say where it came from, else null.
+     * @param travelledDistance how far the traveller is between nodes.
+     */
+    public static void register(CompoundTag data, WorldNetworkPath path, @Nullable BlockPos current, float travelledDistance) {
+        DummyNetworkTraveller traveller = new DummyNetworkTraveller(data, path);
+        if (current == null) {
+            traveller.previousNode = path.next();
+            traveller.currentNode = path.next();
+        } else {
+            traveller.previousNode = new WorldNetworkNode(null, new BlockPos(0, -1, 0), null);
+            traveller.currentNode = new WorldNetworkNode(null, current, null);
+        }
+        traveller.nextNode = path.next();
+        traveller.travelledDistance = travelledDistance;
+        put(traveller);
+    }
+
+    /**
+     * Updates the path of a traveller that's already known.
+     */
+    public static void move(CompoundTag data, WorldNetworkPath path, int pathIndex) {
+        DummyNetworkTraveller previous = travellers.get(WorldNetworkTraveller.getId(data));
+        if (previous == null)
+            return;
+
+        path.setIndex(pathIndex);
+        DummyNetworkTraveller traveller = new DummyNetworkTraveller(data, path);
+        traveller.travelledDistance = previous.travelledDistance;
+        if (pathIndex > 0) {
+            traveller.previousNode = path.prev();
+            traveller.currentNode = path.next();
+            traveller.nextNode = path.next();
+        }
+
+        removeTraveller(data, true);
+        put(traveller);
     }
 
     /**
@@ -103,51 +140,44 @@ public class ClientTravellerManager {
      * @param immediate whether the traveller should be immediately destroyed,
      *                  or if it should enter the queue for the next tick.
      */
-    public static void removeTraveller(NBTTagCompound data, boolean immediate) {
+    public static void removeTraveller(CompoundTag data, boolean immediate) {
         if (!immediate) {
-            travellersToRemove.add(data.getUniqueId("id"));
+            travellersToRemove.add(WorldNetworkTraveller.getId(data));
         } else {
-            DummyNetworkTraveller traveller = travellers.remove(data.getUniqueId("id"));
-            if (traveller == null)
+            DummyNetworkTraveller traveller = travellers.remove(WorldNetworkTraveller.getId(data));
+            Level clientWorld = Minecraft.getInstance().level;
+            if (traveller == null || clientWorld == null)
                 return;
-            World clientWorld = Minecraft.getMinecraft().world;
-            TileEntity tileAtPrev = traveller.previousNode != WorldNetworkNode.NONE ? clientWorld.getTileEntity(traveller.previousNode.getPosition()) : null;
-            TileEntity tileAtCur = traveller.currentNode != WorldNetworkNode.NONE ? clientWorld.getTileEntity(traveller.currentNode.getPosition()) : null;
 
-            if (CapabilityWorldNetworkTile.isTileNetworked(tileAtPrev))
-                CapabilityWorldNetworkTile.getTileNetworked(tileAtPrev).removeClientTraveller(traveller.data);
-            if (CapabilityWorldNetworkTile.isTileNetworked(tileAtCur))
-                CapabilityWorldNetworkTile.getTileNetworked(tileAtCur).removeClientTraveller(traveller.data);
+            removeFromTile(clientWorld, traveller.previousNode, traveller.data);
+            removeFromTile(clientWorld, traveller.currentNode, traveller.data);
         }
     }
 
     /**
      * Add a traveller to the manager.
      *
-     * @param key   the tag for the traveller.
      * @param value the traveller itself.
-     * @return the traveller.
      */
-    public static DummyNetworkTraveller put(NBTTagCompound key, DummyNetworkTraveller value) {
-        World clientWorld = Minecraft.getMinecraft().world;
-        TileEntity tileAtCur = clientWorld.getTileEntity(value.currentNode.getPosition());
+    private static void put(DummyNetworkTraveller value) {
+        TileNetworkMember tileAtCur = getTile(Minecraft.getInstance().level, value.currentNode);
+        if (tileAtCur != null)
+            tileAtCur.getNetworkTile(null).addClientTraveller(value);
 
-        if (CapabilityWorldNetworkTile.isTileNetworked(tileAtCur))
-            CapabilityWorldNetworkTile.getTileNetworked(tileAtCur).addClientTraveller(value);
-
-        return travellers.put(key.getUniqueId("id"), value);
+        travellers.put(value.getId(), value);
     }
 
-    /**
-     * Get a traveller based on its UUID.
-     *
-     * @param key the uuid of the traveller
-     * @return the traveller if present.
-     */
-    public static DummyNetworkTraveller get(UUID key) {
-        if (!travellers.containsKey(key))
+    private static void removeFromTile(Level level, WorldNetworkNode node, CompoundTag data) {
+        TileNetworkMember tile = getTile(level, node);
+        if (tile != null)
+            tile.getNetworkTile(null).removeClientTraveller(data);
+    }
+
+    @Nullable
+    private static TileNetworkMember getTile(Level level, WorldNetworkNode node) {
+        if (node == WorldNetworkNode.NONE || !(level.getBlockEntity(node.getPosition()) instanceof TileNetworkMember tile))
             return null;
 
-        return travellers.get(key);
+        return tile.getNetworkTile(null) != null ? tile : null;
     }
 }
