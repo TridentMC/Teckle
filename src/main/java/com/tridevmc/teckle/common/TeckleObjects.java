@@ -16,339 +16,207 @@
 
 package com.tridevmc.teckle.common;
 
-import com.tridevmc.teckle.common.block.*;
-import com.tridevmc.teckle.common.crafting.AlloyRecipes;
-import com.tridevmc.teckle.common.crafting.RecipeSlice;
-import com.tridevmc.teckle.common.handlers.PaintbrushRecipe;
-import com.tridevmc.teckle.common.item.*;
-import com.tridevmc.teckle.common.tile.*;
-import com.tridevmc.teckle.common.tile.networktiles.*;
-import com.tridevmc.teckle.common.tile.retriever.NetworkTileRetrieverInput;
-import com.tridevmc.teckle.common.tile.retriever.NetworkTileRetrieverOutput;
+import com.tridevmc.teckle.common.block.BlockAlloyFurnace;
+import com.tridevmc.teckle.common.block.BlockBeamQuarry;
+import com.tridevmc.teckle.common.block.BlockItemTube;
+import com.tridevmc.teckle.common.block.BlockLitMachine;
+import com.tridevmc.teckle.common.block.BlockPlacer;
+import com.tridevmc.teckle.common.block.BlockTeckleEntity;
+import com.tridevmc.teckle.common.block.BlockTransposer;
+import com.tridevmc.teckle.common.container.ContainerAlloyFurnace;
+import com.tridevmc.teckle.common.container.ContainerBeamQuarry;
+import com.tridevmc.teckle.common.container.ContainerFabricator;
+import com.tridevmc.teckle.common.container.ContainerFilter;
+import com.tridevmc.teckle.common.container.ContainerRetriever;
+import com.tridevmc.teckle.common.container.ContainerSortingMachine;
+import com.tridevmc.teckle.common.container.TeckleMenu;
+import com.tridevmc.teckle.common.crafting.AlloyInput;
+import com.tridevmc.teckle.common.crafting.AlloyRecipe;
+import com.tridevmc.teckle.common.item.BlueprintData;
+import com.tridevmc.teckle.common.item.ItemBlade;
+import com.tridevmc.teckle.common.item.ItemBlueprint;
+import com.tridevmc.teckle.common.item.ItemPaintbrush;
+import com.tridevmc.teckle.common.tile.TileAlloyFurnace;
+import com.tridevmc.teckle.common.tile.TileBeamQuarry;
+import com.tridevmc.teckle.common.tile.TileBreaker;
+import com.tridevmc.teckle.common.tile.TileFabricator;
+import com.tridevmc.teckle.common.tile.TileFilter;
+import com.tridevmc.teckle.common.tile.TileItemTube;
+import com.tridevmc.teckle.common.tile.TileTransposer;
 import com.tridevmc.teckle.common.tile.retriever.TileRetriever;
-import com.tridevmc.teckle.common.tile.sortingmachine.NetworkTileSortingMachineInput;
-import com.tridevmc.teckle.common.tile.sortingmachine.NetworkTileSortingMachineOutput;
 import com.tridevmc.teckle.common.tile.sortingmachine.TileSortingMachine;
-import com.tridevmc.teckle.common.worldnetwork.common.NetworkTileRegistry;
-import com.tridevmc.teckle.common.worldnetwork.common.node.NetworkNodeRegistry;
-import com.tridevmc.teckle.common.worldnetwork.item.ItemNetworkEndpoint;
-import net.minecraft.block.Block;
-import net.minecraft.block.material.Material;
-import net.minecraft.creativetab.CreativeTabs;
-import net.minecraft.init.Blocks;
-import net.minecraft.init.Items;
-import net.minecraft.item.EnumDyeColor;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemBlock;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.crafting.IRecipe;
-import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.RegistryEvent;
-import net.minecraftforge.fml.common.event.FMLInitializationEvent;
-import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
-import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.registry.GameRegistry;
-import net.minecraftforge.oredict.OreDictionary;
-import net.minecraftforge.oredict.ShapedOreRecipe;
-import net.minecraftforge.oredict.ShapelessOreRecipe;
-import net.minecraftforge.registries.IForgeRegistry;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.valueproviders.UniformInt;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.DropExperienceBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.MapColor;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
+import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredItem;
+import net.neoforged.neoforge.registries.DeferredRegister;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.List;
-
-import static com.tridevmc.teckle.common.TeckleMod.MOD_ID;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.function.Function;
 
 /**
- * Block registration is here, to keep the mod class nice and small.
+ * Registration is here, to keep the mod class nice and small.
  */
-
 public class TeckleObjects {
 
-    public static BlockItemTube blockItemTube;
-    public static BlockFilter blockFilter;
-    public static BlockTransposer blockTransposer;
-    public static BlockSortingMachine blockSortingMachine;
-    public static BlockRetriever blockRetriever;
-    public static BlockAlloyFurnace blockAlloyFurnace;
-    public static BlockNikoliteOre blockNikoliteOre;
-    public static BlockCompacted blockCompacted;
-    public static BlockFabricator blockFabricator;
-    public static BlockBeamQuarry blockBeamQuarry;
-    public static BlockBreaker blockBreaker;
-    public static BlockPlacer blockPlacer;
+    public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(TeckleMod.MOD_ID);
+    public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(TeckleMod.MOD_ID);
+    private static final DeferredRegister<BlockEntityType<?>> TILES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, TeckleMod.MOD_ID);
+    private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, TeckleMod.MOD_ID);
+    private static final DeferredRegister.DataComponents COMPONENTS = DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, TeckleMod.MOD_ID);
+    private static final DeferredRegister<RecipeType<?>> RECIPE_TYPES = DeferredRegister.create(Registries.RECIPE_TYPE, TeckleMod.MOD_ID);
+    private static final DeferredRegister<RecipeSerializer<?>> RECIPE_SERIALIZERS = DeferredRegister.create(Registries.RECIPE_SERIALIZER, TeckleMod.MOD_ID);
+    private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, TeckleMod.MOD_ID);
 
-    public static ItemPaintbrush itemPaintBrush;
-    public static ItemBlade itemBlade;
-    public static Item itemNikolite;
-    public static Item itemSiliconBoule;
-    public static ItemSiliconWafer itemSiliconWafer;
-    public static ItemIngot itemIngot;
-    public static Item elytraLogo;
-    public static Item itemBlueprint;
+    public static final DeferredBlock<BlockItemTube> blockItemTube = registerBlock("tube.item",
+            BlockItemTube::new, () -> machine(MapColor.METAL, 0.25F).noOcclusion());
+    public static final DeferredBlock<BlockTransposer> blockFilter = registerBlock("filter",
+            p -> new BlockTransposer(p, TileFilter::new), () -> machine(MapColor.STONE, 2));
+    public static final DeferredBlock<BlockTransposer> blockTransposer = registerBlock("transposer",
+            p -> new BlockTransposer(p, TileTransposer::new), () -> machine(MapColor.STONE, 2));
+    public static final DeferredBlock<BlockLitMachine<TileSortingMachine>> blockSortingMachine = registerBlock("sortingmachine",
+            p -> new BlockLitMachine<>(p, TileSortingMachine::new, TileSortingMachine.class,
+                    machine -> machine.getPullMode().onPulse(machine)), () -> machine(MapColor.METAL, 2));
+    public static final DeferredBlock<BlockLitMachine<TileRetriever>> blockRetriever = registerBlock("retriever",
+            p -> new BlockLitMachine<>(p, TileRetriever::new, TileRetriever.class, TileRetriever::onPulse),
+            () -> machine(MapColor.METAL, 2));
+    public static final DeferredBlock<BlockAlloyFurnace> blockAlloyFurnace = registerBlock("alloyfurnace",
+            BlockAlloyFurnace::new, () -> machine(MapColor.STONE, 2));
+    public static final DeferredBlock<BlockTeckleEntity> blockFabricator = registerBlock("fabricator",
+            p -> new BlockTeckleEntity(p, TileFabricator::new), () -> machine(MapColor.METAL, 2));
+    public static final DeferredBlock<DropExperienceBlock> blockNikoliteOre = registerBlock("nikolite_ore",
+            p -> new DropExperienceBlock(UniformInt.of(1, 5), p),
+            () -> BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(3, 3).requiresCorrectToolForDrops());
+    public static final DeferredBlock<BlockBeamQuarry> blockBeamQuarry = registerBlock("beamquarry",
+            BlockBeamQuarry::new, () -> machine(MapColor.METAL, 2));
+    public static final DeferredBlock<BlockTransposer> blockBreaker = registerBlock("breaker",
+            p -> new BlockTransposer(p, TileBreaker::new), () -> machine(MapColor.STONE, 2));
+    public static final DeferredBlock<BlockPlacer> blockPlacer = registerBlock("placer",
+            BlockPlacer::new, () -> machine(MapColor.STONE, 2));
+    public static final DeferredBlock<Block> blockCompactedRedAlloy = registerBlock("compacted_redalloy",
+            Block::new, () -> compacted(MapColor.COLOR_RED));
+    public static final DeferredBlock<Block> blockCompactedBlueAlloy = registerBlock("compacted_bluealloy",
+            Block::new, () -> compacted(MapColor.COLOR_BLUE));
 
-    public static CreativeTabs creativeTab = new CreativeTabs(MOD_ID) {
-        @Override
-        public ItemStack createIcon() {
-            return new ItemStack(blockAlloyFurnace);
+    public static final Map<DyeColor, DeferredItem<ItemPaintbrush>> itemPaintbrushes = registerPaintbrushes();
+    public static final DeferredItem<ItemBlade> itemBlade = ITEMS.registerItem("blade", ItemBlade::new);
+    public static final DeferredItem<Item> itemNikolite = ITEMS.registerSimpleItem("nikolite");
+    public static final DeferredItem<Item> itemSiliconBoule = ITEMS.registerSimpleItem("siliconboule");
+    public static final DeferredItem<Item> itemSiliconWafer = ITEMS.registerSimpleItem("siliconwafer");
+    public static final DeferredItem<Item> itemSiliconWaferRed = ITEMS.registerSimpleItem("siliconwafer_red");
+    public static final DeferredItem<Item> itemSiliconWaferBlue = ITEMS.registerSimpleItem("siliconwafer_blue");
+    public static final DeferredItem<Item> itemIngotBrass = ITEMS.registerSimpleItem("ingot_brass");
+    public static final DeferredItem<Item> itemIngotRedAlloy = ITEMS.registerSimpleItem("ingot_redalloy");
+    public static final DeferredItem<Item> itemIngotBlueAlloy = ITEMS.registerSimpleItem("ingot_bluealloy");
+    public static final DeferredItem<Item> elytraLogo = ITEMS.registerSimpleItem("elytralogo");
+    public static final DeferredItem<ItemBlueprint> itemBlueprint = ITEMS.registerItem("blueprint", ItemBlueprint::new);
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TileItemTube>> tileItemTube = registerTile("tube", TileItemTube::new, blockItemTube);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TileFilter>> tileFilter = registerTile("filter", TileFilter::new, blockFilter);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TileTransposer>> tileTransposer = registerTile("transposer", TileTransposer::new, blockTransposer);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TileSortingMachine>> tileSortingMachine = registerTile("sortingmachine", TileSortingMachine::new, blockSortingMachine);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TileFabricator>> tileFabricator = registerTile("fabricator", TileFabricator::new, blockFabricator);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TileAlloyFurnace>> tileAlloyFurnace = registerTile("alloyfurnace", TileAlloyFurnace::new, blockAlloyFurnace);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TileRetriever>> tileRetriever = registerTile("retriever", TileRetriever::new, blockRetriever);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TileBeamQuarry>> tileBeamQuarry = registerTile("beamquarry", TileBeamQuarry::new, blockBeamQuarry);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TileBreaker>> tileBreaker = registerTile("breaker", TileBreaker::new, blockBreaker);
+
+    public static final DeferredHolder<MenuType<?>, MenuType<ContainerAlloyFurnace>> menuAlloyFurnace =
+            registerMenu("alloyfurnace", TileAlloyFurnace.class, ContainerAlloyFurnace::new);
+    public static final DeferredHolder<MenuType<?>, MenuType<ContainerBeamQuarry>> menuBeamQuarry =
+            registerMenu("beamquarry", TileBeamQuarry.class, ContainerBeamQuarry::new);
+    public static final DeferredHolder<MenuType<?>, MenuType<ContainerFabricator>> menuFabricator =
+            registerMenu("fabricator", TileFabricator.class, ContainerFabricator::new);
+    public static final DeferredHolder<MenuType<?>, MenuType<ContainerFilter>> menuFilter =
+            registerMenu("filter", TileFilter.class, ContainerFilter::new);
+    public static final DeferredHolder<MenuType<?>, MenuType<ContainerRetriever>> menuRetriever =
+            registerMenu("retriever", TileRetriever.class, ContainerRetriever::new);
+    public static final DeferredHolder<MenuType<?>, MenuType<ContainerSortingMachine>> menuSortingMachine =
+            registerMenu("sortingmachine", TileSortingMachine.class, ContainerSortingMachine::new);
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<BlueprintData>> blueprintData =
+            COMPONENTS.registerComponentType("blueprint", builder -> builder.persistent(BlueprintData.CODEC).networkSynchronized(BlueprintData.STREAM_CODEC));
+
+    public static final DeferredHolder<RecipeType<?>, RecipeType<AlloyRecipe>> alloyingType =
+            RECIPE_TYPES.register("alloying", RecipeType::simple);
+    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<AlloyRecipe>> alloyingSerializer =
+            RECIPE_SERIALIZERS.register("alloying", () -> new RecipeSerializer<>(AlloyRecipe.CODEC, AlloyRecipe.STREAM_CODEC));
+
+    static {
+        TABS.register(TeckleMod.MOD_ID, () -> CreativeModeTab.builder()
+                .title(Component.translatable("itemGroup.teckle"))
+                .icon(() -> new ItemStack(blockAlloyFurnace.get()))
+                .displayItems((parameters, output) -> ITEMS.getEntries().forEach(item -> output.accept(item.get())))
+                .build());
+    }
+
+    public static void register(IEventBus modBus) {
+        BLOCKS.register(modBus);
+        ITEMS.register(modBus);
+        TILES.register(modBus);
+        MENUS.register(modBus);
+        COMPONENTS.register(modBus);
+        RECIPE_TYPES.register(modBus);
+        RECIPE_SERIALIZERS.register(modBus);
+        TABS.register(modBus);
+    }
+
+    private static BlockBehaviour.Properties machine(MapColor colour, float hardness) {
+        return BlockBehaviour.Properties.of().mapColor(colour).strength(hardness, 6).requiresCorrectToolForDrops();
+    }
+
+    private static BlockBehaviour.Properties compacted(MapColor colour) {
+        return BlockBehaviour.Properties.of().mapColor(colour).strength(4, 4).requiresCorrectToolForDrops();
+    }
+
+    private static <B extends Block> DeferredBlock<B> registerBlock(String name, Function<BlockBehaviour.Properties, B> factory,
+                                                                    java.util.function.Supplier<BlockBehaviour.Properties> properties) {
+        DeferredBlock<B> block = BLOCKS.registerBlock(name, factory, properties);
+        ITEMS.registerSimpleBlockItem(block);
+        return block;
+    }
+
+    private static Map<DyeColor, DeferredItem<ItemPaintbrush>> registerPaintbrushes() {
+        Map<DyeColor, DeferredItem<ItemPaintbrush>> brushes = new EnumMap<>(DyeColor.class);
+        for (DyeColor colour : DyeColor.values()) {
+            brushes.put(colour, ITEMS.registerItem("paintbrush_" + colour.getName(), p -> new ItemPaintbrush(p, colour)));
         }
-    };
-    public static HashMap<String, Block> registeredBlocks;
-    public static HashMap<String, Item> registeredItems;
-    public static List<Object> skipItemMesh;
-    public static String REGISTRY_PREFIX = MOD_ID.toLowerCase();
-    private static List<Item> itemBlocksToRegister;
-    private int recipeID = 0;
-
-    public TeckleObjects() {
-        MinecraftForge.EVENT_BUS.register(this);
+        return brushes;
     }
 
-    public void preInit(FMLPreInitializationEvent e) {
-        NetworkTileRegistry.setup();
-        NetworkNodeRegistry.setup();
+    private static <T extends BlockEntity> DeferredHolder<BlockEntityType<?>, BlockEntityType<T>> registerTile(
+            String name, BlockEntityType.BlockEntitySupplier<T> factory, DeferredBlock<?> block) {
+        return TILES.register(name, () -> new BlockEntityType<>(factory, block.get()));
     }
 
-    public void init(FMLInitializationEvent e) {
-        GameRegistry.registerTileEntity(TileItemTube.class, "teckleItemTube");
-        GameRegistry.registerTileEntity(TileFilter.class, "teckleFilter");
-        GameRegistry.registerTileEntity(TileTransposer.class, "teckleTransposer");
-        GameRegistry.registerTileEntity(TileSortingMachine.class, "teckleSortingMachine");
-        GameRegistry.registerTileEntity(TileFabricator.class, "teckleFabricator");
-        GameRegistry.registerTileEntity(TileAlloyFurnace.class, "teckleAlloyFurnace");
-        GameRegistry.registerTileEntity(TileRetriever.class, "teckleRetriever");
-        GameRegistry.registerTileEntity(TileBeamQuarry.class, "teckleBeamQuarry");
-        GameRegistry.registerTileEntity(TileBreaker.class, "teckleBreaker");
-        GameRegistry.registerTileEntity(TilePlacer.class, "tecklePlacer");
-
-        NetworkTileRegistry.registerNetworkTile("teckle", "itemTube", NetworkTileItemTube.class);
-        NetworkTileRegistry.registerNetworkTile("teckle", "filter", NetworkTileFilter.class);
-        NetworkTileRegistry.registerNetworkTile("teckle", "transposer", NetworkTileTransposer.class);
-        NetworkTileRegistry.registerNetworkTile("teckle", "sortingmachineIn", NetworkTileSortingMachineInput.class);
-        NetworkTileRegistry.registerNetworkTile("teckle", "sortingmachineOut", NetworkTileSortingMachineOutput.class);
-        NetworkTileRegistry.registerNetworkTile("teckle", "retrieverIn", NetworkTileRetrieverInput.class);
-        NetworkTileRegistry.registerNetworkTile("teckle", "retrieverOut", NetworkTileRetrieverOutput.class);
-        NetworkTileRegistry.registerNetworkTile("teckle", "beamquarry", NetworkTileBeamQuarry.class);
-        NetworkTileRegistry.registerNetworkTile("teckle", "breaker", NetworkTileBreaker.class);
-        NetworkNodeRegistry.registerNetworkNode("teckle", "itemendpoint", ItemNetworkEndpoint.class);
-
-        // Crash if there's missing ores.
-        boolean foundSilver = !OreDictionary.getOres("ingotSilver").isEmpty();
-        boolean foundTin = !OreDictionary.getOres("ingotTin").isEmpty();
-        boolean foundCopper = !OreDictionary.getOres("ingotCopper").isEmpty();
-
-        boolean foundMatchingOres = foundSilver && foundTin && foundCopper;
-        if (!foundMatchingOres && !TeckleMod.INDEV && !TeckleMod.CONFIG.skipOreChecks) {
-            String additionalData = "\n" + "Silver ingots " + (foundSilver ? "✔" : "✘");
-            additionalData += "\n" + "Tin ingots " + (foundTin ? "✔" : "✘");
-            additionalData += "\n" + "Copper ingots " + (foundCopper ? "✔" : "✘");
-            TeckleMod.PROXY.handleMissingOres("Tin, Silver, and Copper must be present to run. " + additionalData);
-        }
+    private static <M extends TeckleMenu<T>, T extends BlockEntity> DeferredHolder<MenuType<?>, MenuType<M>> registerMenu(
+            String name, Class<T> tileType, MenuFactory<M, T> factory) {
+        // The block entity is looked up on the client from the position sent when the menu opens.
+        return MENUS.register(name, () -> IMenuTypeExtension.create((containerId, inventory, data) ->
+                factory.create(containerId, inventory, tileType.cast(inventory.player.level().getBlockEntity(data.readBlockPos())))));
     }
 
-    public void postInit(FMLPostInitializationEvent e) {
+    private interface MenuFactory<M, T> {
+        M create(int containerId, net.minecraft.world.entity.player.Inventory inventory, T tile);
     }
-
-    @SubscribeEvent
-    public void onRecipeRegisterEvent(RegistryEvent.Register<IRecipe> event) {
-        IForgeRegistry<IRecipe> registry = event.getRegistry();
-        registry.register(new PaintbrushRecipe().setRegistryName(new ResourceLocation(TeckleMod.MOD_ID, "paintbrushrecipe")));
-        registry.register(new RecipeSlice(new ItemStack(TeckleObjects.itemSiliconWafer, 16), 1, itemSiliconBoule).
-                setRegistryName(new ResourceLocation(TeckleMod.MOD_ID, "waferslicerecipe")));
-
-
-        // hmmmmmm :thinking:
-        registerShapedRecipe(registry, new ItemStack(blockBeamQuarry), "OWO", "IXI", "OWO",
-                'O', "blockBlueAlloy",
-                'W', "blockRedAlloy",
-                'X', new ItemStack(Items.DIAMOND_PICKAXE),
-                'I', "ingotBrass");
-
-        for (EnumDyeColor color : EnumDyeColor.values()) {
-            String dyeName = "dye" + color.getTranslationKey().substring(0, 1).toUpperCase() + color.getTranslationKey().substring(1);
-            if (color == EnumDyeColor.SILVER)
-                dyeName = "dyeLightGray";
-
-            registerShapedRecipe(registry, new ItemStack(itemPaintBrush, 1, color.getDyeDamage()),
-                    "D  ", " W ", "  S", 'D', dyeName, 'S', "stickWood", 'W', new ItemStack(Blocks.WOOL));
-        }
-        AlloyRecipes.getInstance().init();
-
-        registerCompactedIngotRecipe(registry, ItemIngot.IngotType.RED_ALLOY);
-        registerCompactedIngotRecipe(registry, ItemIngot.IngotType.BLUE_ALLOY);
-    }
-
-    private void registerCompactedIngotRecipe(IForgeRegistry<IRecipe> registry, ItemIngot.IngotType ingotType) {
-        registerShapedRecipe(registry,
-                new ItemStack(blockCompacted, 1, ingotType.getMetadata()),
-                "XXX",
-                "XXX",
-                "XXX",
-                'X', new ItemStack(itemIngot, 1, ingotType.getMetadata()));
-
-        registerShapelessRecipe(registry,
-                new ItemStack(itemIngot, 9, ingotType.getMetadata()),
-                new ItemStack(blockCompacted, 1, ingotType.getMetadata()));
-    }
-
-    @SubscribeEvent
-    public void onBlockRegisterEvent(RegistryEvent.Register<Block> event) {
-        IForgeRegistry<Block> registry = event.getRegistry();
-        registeredBlocks = new HashMap<>();
-        itemBlocksToRegister = new ArrayList<>();
-
-        blockItemTube = new BlockItemTube(Material.IRON);
-        registerBlock(registry, "tube.item", blockItemTube);
-
-        blockFilter = new BlockFilter(Material.ROCK);
-        registerBlock(registry, "filter", blockFilter);
-
-        blockTransposer = new BlockTransposer(Material.ROCK);
-        registerBlock(registry, "transposer", blockTransposer);
-
-        blockSortingMachine = new BlockSortingMachine(Material.IRON);
-        registerBlock(registry, "sortingmachine", blockSortingMachine);
-
-        blockRetriever = new BlockRetriever(Material.IRON);
-        registerBlock(registry, "retriever", blockRetriever);
-
-        blockAlloyFurnace = new BlockAlloyFurnace(Material.ROCK);
-        registerBlock(registry, "alloyfurnace", blockAlloyFurnace);
-
-        blockFabricator = new BlockFabricator(Material.IRON);
-        registerBlock(registry, "fabricator", blockFabricator);
-
-        blockNikoliteOre = new BlockNikoliteOre();
-        registerBlock(registry, "nikolite_ore", blockNikoliteOre);
-
-        blockBeamQuarry = new BlockBeamQuarry(Material.IRON);
-        registerBlock(registry, "beamquarry", blockBeamQuarry);
-
-        blockBreaker = new BlockBreaker(Material.ROCK);
-        registerBlock(registry, "breaker", blockBreaker);
-
-        blockPlacer = new BlockPlacer(Material.ROCK);
-        registerBlock(registry, "placer", blockPlacer);
-
-        blockCompacted = new BlockCompacted(Material.IRON);
-        registerBlock(registry, "compacted_metal", blockCompacted, false);
-        ItemCompacted itemCompacted = new ItemCompacted(blockCompacted, true);
-        itemCompacted.setSubtypeNames(new String[]{"brass", "redalloy", "bluealloy"});
-        itemCompacted.setRegistryName(MOD_ID, "compacted_metal");
-        itemCompacted.setCreativeTab(creativeTab);
-        itemCompacted.setTranslationKey("teckle.compacted_metal");
-        itemBlocksToRegister.add(itemCompacted);
-    }
-
-    @SubscribeEvent
-    public void onItemRegisterEvent(RegistryEvent.Register<Item> event) {
-        IForgeRegistry<Item> registry = event.getRegistry();
-        registeredItems = new HashMap<>();
-        skipItemMesh = new ArrayList<>();
-
-        itemPaintBrush = new ItemPaintbrush();
-        registerItem(registry, "paintbrush", itemPaintBrush);
-        skipItemMesh.add(itemPaintBrush);
-
-        itemBlade = new ItemBlade();
-        registerItem(registry, "blade", itemBlade);
-
-        itemNikolite = new Item();
-        registerItem(registry, "nikolite", itemNikolite);
-
-        itemSiliconBoule = new Item();
-        registerItem(registry, "siliconboule", itemSiliconBoule);
-
-        itemSiliconWafer = new ItemSiliconWafer();
-        registerItem(registry, "siliconwafer", itemSiliconWafer);
-        skipItemMesh.add(itemSiliconWafer);
-
-        elytraLogo = new Item();
-        registerItem(registry, "elytralogo", elytraLogo);
-
-        itemIngot = new ItemIngot();
-        registerItem(registry, "ingot", itemIngot);
-
-        itemBlueprint = new ItemBlueprint();
-        registerItem(registry, "blueprint", itemBlueprint);
-
-        skipItemMesh.add(itemIngot);
-        itemBlocksToRegister.forEach(registry::register);
-
-        OreDictionary.registerOre("coal", Items.COAL); // Nothing to see here, move along.
-        OreDictionary.registerOre("dustNikolite", new ItemStack(itemNikolite, 1));
-        OreDictionary.registerOre("dyeCyan", new ItemStack(itemNikolite, 1));
-        OreDictionary.registerOre("oreNikolite", new ItemStack(blockNikoliteOre, 1));
-        Arrays.stream(ItemIngot.IngotType.values()).forEach(ingotType -> {
-            OreDictionary.registerOre(ingotType.getOreName(),
-                    new ItemStack(itemIngot, 1, ingotType.getMetadata()));
-
-            if (ingotType != ItemIngot.IngotType.BRASS) {
-                OreDictionary.registerOre(ingotType.getOreName().replace("ingot", "block"),
-                        new ItemStack(blockCompacted, 1, ingotType.getMetadata()));
-            }
-        });
-    }
-
-    @SubscribeEvent
-    public void onMissingMappings(RegistryEvent.MissingMappings<Item> e) {
-        for (RegistryEvent.MissingMappings.Mapping<Item> itemMapping : e.getAllMappings()) {
-            if (itemMapping.key.equals(new ResourceLocation("teckle:brassingot"))) {
-                itemMapping.remap(TeckleObjects.itemIngot);
-            }
-        }
-    }
-
-    private void registerShapedRecipe(IForgeRegistry<IRecipe> registry, ItemStack out, Object... input) {
-        ResourceLocation resourceLocation = new ResourceLocation(MOD_ID, out.getTranslationKey() + recipeID++);
-        registry.register(new ShapedOreRecipe(resourceLocation, out, input).setRegistryName(resourceLocation));
-    }
-
-    private void registerShapelessRecipe(IForgeRegistry<IRecipe> registry, ItemStack out, Object... input) {
-        ResourceLocation resourceLocation = new ResourceLocation(MOD_ID, out.getTranslationKey() + recipeID++);
-        registry.register(new ShapelessOreRecipe(resourceLocation, out, input).setRegistryName(resourceLocation));
-    }
-
-    private void registerBlock(IForgeRegistry<Block> registry, String id, Block block) {
-        registerBlock(registry, id, block, true);
-    }
-
-    private void registerBlock(IForgeRegistry<Block> registry, String id, Block block, boolean withItemBlock) {
-        block.setTranslationKey("teckle." + id);
-        block.setRegistryName(REGISTRY_PREFIX, id);
-        block.setCreativeTab(creativeTab);
-        registry.register(block);
-        if (withItemBlock)
-            itemBlocksToRegister.add(new ItemBlock(block).setRegistryName(block.getRegistryName()));
-        TeckleObjects.registeredBlocks.put(id, block);
-    }
-
-    private void registerBlock(IForgeRegistry<Block> registry, String id, Block block, Class<? extends ItemBlock> itemBlockClass) {
-        try {
-            block.setTranslationKey("teckle." + id);
-            block.setRegistryName(REGISTRY_PREFIX, id);
-            registry.register(block);
-
-            ItemBlock itemBlock = itemBlockClass.getDeclaredConstructor(Block.class).newInstance(block);
-            itemBlock.setRegistryName(REGISTRY_PREFIX, id);
-            itemBlock.setCreativeTab(creativeTab);
-            itemBlocksToRegister.add(itemBlock);
-            TeckleObjects.registeredBlocks.put(id, block);
-        } catch (Exception e) {
-            TeckleLog.error("Caught exception while registering " + block, e);
-        }
-    }
-
-    private void registerItem(IForgeRegistry<Item> registry, String id, Item item) {
-        item.setTranslationKey("teckle." + id);
-        item.setRegistryName(REGISTRY_PREFIX, id);
-        item.setCreativeTab(creativeTab);
-        registry.register(item);
-        TeckleObjects.registeredItems.put(id, item);
-    }
-
-
 }

@@ -1,88 +1,74 @@
 package com.tridevmc.teckle.common.container;
 
-import com.tridevmc.teckle.common.network.messages.clientbound.RetrieverSelectorMessage;
+import com.tridevmc.teckle.common.TeckleObjects;
+import com.tridevmc.teckle.common.helper.ColourHelper;
 import com.tridevmc.teckle.common.tile.retriever.TileRetriever;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.InventoryPlayer;
-import net.minecraft.inventory.Container;
-import net.minecraft.inventory.Slot;
-import net.minecraft.item.ItemStack;
-import net.minecraftforge.items.SlotItemHandler;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.DyeColor;
 
-public class ContainerRetriever extends Container {
+import javax.annotation.Nullable;
+import java.util.function.IntSupplier;
 
-    public TileRetriever retriever;
-    public EntityPlayer player;
-    private int selectorPos = -1;
+public class ContainerRetriever extends TeckleMenu<TileRetriever> {
 
-    public ContainerRetriever(TileRetriever retriever, EntityPlayer player) {
-        this.retriever = retriever;
-        this.player = player;
+    public static final int NEXT_COLOUR_BUTTON = 0;
+    public static final int PREVIOUS_COLOUR_BUTTON = 1;
+    public static final int SELECTOR_BUTTON = 2;
+    public static final int MATCH_COUNT_BUTTON = 3;
+
+    private final IntSupplier colour, selectorPosition, useSelector, matchCount;
+
+    public ContainerRetriever(int containerId, Inventory inventory, TileRetriever tile) {
+        super(TeckleObjects.menuRetriever.get(), containerId, inventory, tile);
+
         for (int i = 0; i < 3; ++i) {
             for (int j = 0; j < 3; ++j) {
-                this.addSlotToContainer(new SlotItemHandler(retriever.filterData.getHandler(), j + i * 3, 62 + j * 18, 17 + i * 18));
+                addHandlerSlot(tile.getFilterData().getHandler(), j + i * 3, 62 + j * 18, 17 + i * 18);
             }
         }
-        bindPlayerInventory(player.inventory);
+
+        addPlayerSlots(inventory, 84);
+
+        this.colour = sync(() -> tile.getColour() == null ? -1 : tile.getColour().getId());
+        this.selectorPosition = sync(tile::getSelectorPosition);
+        this.useSelector = sync(() -> tile.useSelector() ? 1 : 0);
+        this.matchCount = sync(() -> tile.matchCount() ? 1 : 0);
     }
 
-    protected void bindPlayerInventory(InventoryPlayer inventoryplayer) {
-        for (int i = 0; i < 3; i++) {
-            for (int j = 0; j < 9; j++) {
-                addSlotToContainer(new Slot(inventoryplayer, j + i * 9 + 9, 8 + j * 18, 84 + i * 18));
-            }
-        }
-
-        for (int i = 0; i < 9; i++) {
-            addSlotToContainer(new Slot(inventoryplayer, i, 8 + i * 18, 142));
-        }
+    @Nullable
+    public DyeColor getColour() {
+        return colour.getAsInt() < 0 ? null : DyeColor.byId(colour.getAsInt());
     }
 
-    @Override
-    public boolean canInteractWith(EntityPlayer player) {
-        return retriever.isUsableByPlayer(player);
+    public int getSelectorPosition() {
+        return selectorPosition.getAsInt();
     }
 
-    @Override
-    public ItemStack transferStackInSlot(EntityPlayer playerIn, int index) {
-        ItemStack stackSlotCopy = ItemStack.EMPTY;
-        Slot slot = this.inventorySlots.get(index);
+    public boolean useSelector() {
+        return useSelector.getAsInt() == 1;
+    }
 
-        if (slot != null && slot.getHasStack()) {
-            ItemStack stackInSlot = slot.getStack();
-            stackSlotCopy = stackInSlot.copy();
-
-            if (index < 9) {
-                if (!this.mergeItemStack(stackInSlot, 9, 45, true)) {
-                    return ItemStack.EMPTY;
-                }
-            } else if (!this.mergeItemStack(stackInSlot, 0, 9, false)) {
-                return ItemStack.EMPTY;
-            }
-
-            if (stackInSlot.isEmpty()) {
-                slot.putStack(ItemStack.EMPTY);
-            } else {
-                slot.onSlotChanged();
-            }
-
-            if (stackInSlot.getCount() == stackSlotCopy.getCount()) {
-                return ItemStack.EMPTY;
-            }
-
-            slot.onTake(playerIn, stackInSlot);
-        }
-
-        return stackSlotCopy;
+    public boolean matchCount() {
+        return matchCount.getAsInt() == 1;
     }
 
     @Override
-    public void detectAndSendChanges() {
-        super.detectAndSendChanges();
-
-        if (selectorPos != retriever.getSelectorPosition()) {
-            this.selectorPos = retriever.getSelectorPosition();
-            new RetrieverSelectorMessage(selectorPos, retriever.getPos()).sendToAllWatching(retriever);
+    public boolean clickMenuButton(Player player, int buttonId) {
+        switch (buttonId) {
+            case NEXT_COLOUR_BUTTON, PREVIOUS_COLOUR_BUTTON ->
+                    tile.setColour(ColourHelper.cycleColour(tile.getColour(), buttonId == PREVIOUS_COLOUR_BUTTON));
+            case SELECTOR_BUTTON -> tile.setUseSelector(!tile.useSelector());
+            case MATCH_COUNT_BUTTON -> tile.setMatchCount(!tile.matchCount());
+            default -> {
+                return false;
+            }
         }
+        return true;
+    }
+
+    @Override
+    public boolean stillValid(Player player) {
+        return tile.isUsableByPlayer(player);
     }
 }

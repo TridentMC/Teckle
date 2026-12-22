@@ -16,125 +16,111 @@
 
 package com.tridevmc.teckle.common.crafting;
 
-import net.minecraft.block.Block;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.NonNullList;
-import net.minecraft.util.Tuple;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.oredict.OreDictionary;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import com.tridevmc.teckle.common.TeckleObjects;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.crafting.*;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.crafting.SizedIngredient;
 
-import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 /**
- * Modified version of ShapelessOreRecipe that considers item stack size.
+ * A shapeless recipe for the alloy furnace, every occupied input slot has to satisfy one of the ingredients.
  */
-public class AlloyRecipe {
-    @Nonnull
-    protected ItemStack output = ItemStack.EMPTY;
-    protected NonNullList<Object> input = NonNullList.create();
+public class AlloyRecipe implements Recipe<AlloyInput> {
 
-    public AlloyRecipe(@Nonnull ItemStack result, Tuple<Object, Integer>... recipe) {
-        output = result.copy();
-        for (Tuple<Object, Integer> in : recipe) {
-            if (in.getFirst() instanceof ItemStack) {
-                input.add(((ItemStack) in.getFirst()).copy());
-            } else if (in.getFirst() instanceof Item) {
-                input.add(new ItemStack((Item) in.getFirst(), in.getSecond()));
-            } else if (in.getFirst() instanceof Block) {
-                input.add(new ItemStack((Block) in.getFirst(), in.getSecond()));
-            } else if (in.getFirst() instanceof String) {
-                List<ItemStack> list = new ArrayList<>();
-                for (ItemStack stack : OreDictionary.getOres((String) in.getFirst())) {
-                    ItemStack addStack = stack.copy();
-                    addStack.setCount(in.getSecond());
-                    list.add(addStack);
-                }
-                input.add(list);
-            } else {
-                StringBuilder ret = new StringBuilder("Invalid shapeless ore recipe: ");
-                for (Object tmp : recipe) {
-                    ret.append(tmp).append(", ");
-                }
-                ret.append(output);
-                throw new RuntimeException(ret.toString());
-            }
-        }
+    public static final MapCodec<AlloyRecipe> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
+            SizedIngredient.NESTED_CODEC.listOf(1, 9).fieldOf("ingredients").forGetter(r -> r.ingredients),
+            ItemStackTemplate.CODEC.fieldOf("result").forGetter(r -> r.result)
+    ).apply(i, AlloyRecipe::new));
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, AlloyRecipe> STREAM_CODEC = StreamCodec.composite(
+            SizedIngredient.STREAM_CODEC.apply(ByteBufCodecs.list()), r -> r.ingredients,
+            ItemStackTemplate.STREAM_CODEC, r -> r.result,
+            AlloyRecipe::new);
+
+    private final List<SizedIngredient> ingredients;
+    private final ItemStackTemplate result;
+
+    public AlloyRecipe(List<SizedIngredient> ingredients, ItemStackTemplate result) {
+        this.ingredients = ingredients;
+        this.result = result;
     }
 
-    public int getRecipeSize() {
-        return input.size();
-    }
+    /**
+     * @return how much to take from each of the given slots, or null if the recipe doesn't match.
+     */
+    @Nullable
+    public int[] getConsumption(AlloyInput input) {
+        List<SizedIngredient> required = new ArrayList<>(ingredients);
+        int[] consumed = new int[input.size()];
+        for (int slot = 0; slot < input.size(); slot++) {
+            ItemStack stack = input.getItem(slot);
+            if (stack.isEmpty())
+                continue;
 
-    @Nonnull
-    public ItemStack getCraftingResult() {
-        return output.copy();
-    }
+            SizedIngredient match = required.stream().filter(ingredient -> ingredient.test(stack)).findFirst().orElse(null);
+            if (match == null)
+                return null;
 
-    public List<ItemStack> matches(IItemHandler inv) {
-        NonNullList<Object> required = NonNullList.create();
-        NonNullList<ItemStack> consumed = NonNullList.create();
-        required.addAll(input);
-
-        for (int x = 0; x < inv.getSlots(); x++) {
-            ItemStack stackInSlot = inv.getStackInSlot(x);
-
-            if (!stackInSlot.isEmpty()) {
-                boolean inRecipe = false;
-                Iterator<Object> req = required.iterator();
-
-                while (req.hasNext()) {
-                    boolean match = false;
-                    Object next = req.next();
-
-                    if (next instanceof ItemStack) {
-                        match = OreDictionary.itemMatches((ItemStack) next, stackInSlot, false) && stackInSlot.getCount() >= ((ItemStack) next).getCount();
-                        if (match) {
-                            ItemStack consumedStack = stackInSlot.copy();
-                            consumedStack.setCount(((ItemStack) next).getCount());
-                            consumed.add(consumedStack);
-                        }
-                    } else if (next instanceof List) {
-                        Iterator<ItemStack> itr = ((List<ItemStack>) next).iterator();
-                        while (itr.hasNext() && !match) {
-                            ItemStack nextStack = itr.next();
-                            match = OreDictionary.itemMatches(nextStack, stackInSlot, false) && stackInSlot.getCount() >= nextStack.getCount();
-                            if (match) {
-                                ItemStack consumedStack = stackInSlot.copy();
-                                consumedStack.setCount(nextStack.getCount());
-                                consumed.add(consumedStack);
-                            }
-                        }
-                    }
-
-                    if (match) {
-                        inRecipe = true;
-                        required.remove(next);
-                        break;
-                    }
-                }
-
-                if (!inRecipe) {
-                    return NonNullList.create();
-                }
-            }
+            consumed[slot] = match.count();
+            required.remove(match);
         }
 
-        if (!required.isEmpty()) {
-            consumed.clear();
-        }
-
-        return consumed;
+        return required.isEmpty() ? consumed : null;
     }
 
-    public int getCookTime() {
-        return 200;
+    @Override
+    public boolean matches(AlloyInput input, Level level) {
+        return getConsumption(input) != null;
     }
 
-    public NonNullList<Object> getInputs() {
-        return input;
+    @Override
+    public ItemStack assemble(AlloyInput input) {
+        return result.create();
+    }
+
+    @Override
+    public boolean isSpecial() {
+        // Keeps it out of the recipe book.
+        return true;
+    }
+
+    @Override
+    public boolean showNotification() {
+        return false;
+    }
+
+    @Override
+    public String group() {
+        return "";
+    }
+
+    @Override
+    public RecipeSerializer<AlloyRecipe> getSerializer() {
+        return TeckleObjects.alloyingSerializer.get();
+    }
+
+    @Override
+    public RecipeType<AlloyRecipe> getType() {
+        return TeckleObjects.alloyingType.get();
+    }
+
+    @Override
+    public PlacementInfo placementInfo() {
+        return PlacementInfo.NOT_PLACEABLE;
+    }
+
+    @Override
+    public RecipeBookCategory recipeBookCategory() {
+        return RecipeBookCategories.CRAFTING_MISC;
     }
 }

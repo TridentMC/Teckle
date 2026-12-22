@@ -16,95 +16,27 @@
 
 package com.tridevmc.teckle.common.block;
 
-import com.tridevmc.teckle.common.tile.TilePlacer;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockContainer;
-import net.minecraft.block.BlockPistonBase;
-import net.minecraft.block.material.Material;
-import net.minecraft.block.properties.PropertyBool;
-import net.minecraft.block.properties.PropertyDirection;
-import net.minecraft.block.state.BlockStateContainer;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.EnumBlockRenderType;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.EnumHand;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 
-import javax.annotation.Nullable;
+/**
+ * The deployer, it's never been implemented so all it does is light up when powered.
+ */
+public class BlockPlacer extends BlockTransposer {
 
-public class BlockPlacer extends BlockContainer {
-
-    public static PropertyDirection FACING = PropertyDirection.create("facing");
-    public static PropertyBool TRIGGERED = PropertyBool.create("triggered");
-
-    public BlockPlacer(Material materialIn) {
-        super(materialIn);
-
-        this.setHarvestLevel("pickaxe", 0);
-        this.setHardness(2.0F);
-        this.setResistance(10.0F);
-        this.setDefaultState(blockState.getBaseState());
+    public BlockPlacer(Properties properties) {
+        super(properties, (pos, state) -> null);
     }
 
     @Override
-    public IBlockState getStateFromMeta(int meta) {
-        return this.getDefaultState().withProperty(FACING, BlockPistonBase.getFacing(meta)).withProperty(TRIGGERED, (meta & 8) > 0);
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return null;
     }
 
     @Override
-    public int getMetaFromState(IBlockState state) {
-        int i = 0;
-        i = i | state.getValue(FACING).getIndex();
-        if (state.getValue(TRIGGERED)) {
-            i |= 8;
-        }
-
-        return i;
-    }
-
-    @Nullable
-    @Override
-    public TileEntity createNewTileEntity(World worldIn, int meta) {
-        return new TilePlacer();
-    }
-
-    @Override
-    public IBlockState getStateForPlacement(World world, BlockPos pos, EnumFacing facing, float hitX, float hitY, float hitZ, int meta, EntityLivingBase placer, EnumHand hand) {
-        EnumFacing direction = EnumFacing.getDirectionFromEntityLiving(pos, placer);
-        if (placer != null && placer.isSneaking()) direction = direction.getOpposite();
-        return super.getStateForPlacement(world, pos, facing, hitX, hitY, hitZ, meta, placer, hand).withProperty(FACING, direction).withProperty(TRIGGERED, false);
-    }
-
-    @Override
-    public void neighborChanged(IBlockState state, World worldIn, BlockPos pos, Block blockIn, BlockPos fromPos) {
-        if (worldIn.isRemote)
-            return;
-
-        boolean powered = worldIn.isBlockPowered(pos);
-        boolean hadPower = state.getValue(TRIGGERED);
-        TileEntity tileentity = worldIn.getTileEntity(pos);
-        if (tileentity instanceof TilePlacer) {
-            if (powered) {
-                worldIn.setBlockState(pos, state.withProperty(TRIGGERED, true));
-                //TODO
-                /*if (!hadPower)
-                    ((TileBreaker) tileentity).tryPush();*/
-            } else {
-                worldIn.setBlockState(pos, state.withProperty(TRIGGERED, false));
-            }
-        }
-    }
-
-    @Override
-    public BlockStateContainer createBlockState() {
-        return new BlockStateContainer(this, FACING, TRIGGERED);
-    }
-
-    @Override
-    public EnumBlockRenderType getRenderType(IBlockState state) {
-        return EnumBlockRenderType.MODEL;
+    protected void onPulse(Level level, BlockPos pos) {
+        //TODO
     }
 }

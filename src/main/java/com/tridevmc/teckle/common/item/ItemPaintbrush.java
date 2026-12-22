@@ -16,79 +16,63 @@
 
 package com.tridevmc.teckle.common.item;
 
-import com.elytradev.concrete.resgen.EnumResourceType;
-import com.elytradev.concrete.resgen.IResourceHolder;
-import com.tridevmc.teckle.common.TeckleMod;
-import com.tridevmc.teckle.common.TeckleObjects;
 import com.tridevmc.teckle.common.tile.TileItemTube;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.creativetab.CreativeTabs;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.EnumDyeColor;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.*;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ColorCollection;
+import net.minecraft.world.level.block.state.BlockState;
 
-public class ItemPaintbrush extends Item implements IResourceHolder {
+import java.util.List;
 
-    public ItemPaintbrush() {
-        setMaxStackSize(1);
-        setCreativeTab(TeckleObjects.creativeTab);
+public class ItemPaintbrush extends Item {
+
+    // The vanilla blocks that can be repainted.
+    private static final List<ColorCollection<Block>> PAINTABLE = List.of(Blocks.WOOL, Blocks.CARPET,
+            Blocks.STAINED_GLASS, Blocks.STAINED_GLASS_PANE, Blocks.DYED_TERRACOTTA,
+            Blocks.CONCRETE, Blocks.CONCRETE_POWDER);
+
+    private final DyeColor colour;
+
+    public ItemPaintbrush(Properties properties, DyeColor colour) {
+        super(properties.stacksTo(1));
+        this.colour = colour;
+    }
+
+    public DyeColor getColour() {
+        return colour;
     }
 
     @Override
-    public String getTranslationKey(ItemStack stack) {
-        return super.getTranslationKey() + "." + EnumDyeColor.byDyeDamage(stack.getMetadata()).getTranslationKey();
-    }
+    public InteractionResult useOn(UseOnContext context) {
+        Level level = context.getLevel();
+        BlockPos pos = context.getClickedPos();
+        Player player = context.getPlayer();
+        if (player != null && !player.mayUseItemAt(pos, context.getClickedFace(), context.getItemInHand())) {
+            return InteractionResult.FAIL;
+        }
 
-    @Override
-    public void getSubItems(CreativeTabs tab, NonNullList<ItemStack> items) {
-        if (isInCreativeTab(tab)) {
-            for (EnumDyeColor color : EnumDyeColor.values()) {
-                items.add(new ItemStack(this, 1, color.getDyeDamage()));
+        if (level.getBlockEntity(pos) instanceof TileItemTube tube) {
+            if (!level.isClientSide())
+                tube.setColour(colour);
+            return InteractionResult.SUCCESS;
+        }
+
+        BlockState state = level.getBlockState(pos);
+        for (ColorCollection<Block> blocks : PAINTABLE) {
+            if (blocks.asList().contains(state.getBlock()) && blocks.pick(colour) != state.getBlock()) {
+                if (!level.isClientSide())
+                    level.setBlockAndUpdate(pos, blocks.pick(colour).withPropertiesOf(state));
+                return InteractionResult.SUCCESS;
             }
         }
-    }
 
-    @Override
-    public boolean getHasSubtypes() {
-        return true;
-    }
-
-    @Override
-    public boolean isDamageable() {
-        return false;
-    }
-
-    @Override
-    public EnumActionResult onItemUse(EntityPlayer player, World worldIn, BlockPos pos, EnumHand hand, EnumFacing facing, float hitX, float hitY, float hitZ) {
-        ItemStack itemstack = player.getHeldItem(hand);
-
-        if (!player.canPlayerEdit(pos, facing, itemstack)) {
-            return EnumActionResult.FAIL;
-        }
-
-        IBlockState blockState = worldIn.getBlockState(pos);
-        if (blockState.getBlock() == TeckleObjects.blockItemTube) {
-            TileItemTube tubeItem = (TileItemTube) worldIn.getTileEntity(pos);
-
-            if (tubeItem != null) {
-                tubeItem.setColour(EnumDyeColor.byDyeDamage(getMetadata(itemstack)));
-                worldIn.notifyBlockUpdate(pos, worldIn.getBlockState(pos), worldIn.getBlockState(pos), 4);
-            }
-        } else if (blockState.getBlock().recolorBlock(worldIn, pos, facing, EnumDyeColor.byDyeDamage(getMetadata(itemstack)))) {
-            return EnumActionResult.SUCCESS;
-        }
-
-        return super.onItemUse(player, worldIn, pos, hand, facing, hitX, hitY, hitZ);
-    }
-
-    @Override
-    public ResourceLocation getResource(EnumResourceType resourceType, int meta) {
-        EnumDyeColor type = EnumDyeColor.byDyeDamage(meta);
-
-        return new ResourceLocation(TeckleMod.RESOURCE_DOMAIN + "items/paintbrush_" + type.getName());
+        return InteractionResult.PASS;
     }
 }

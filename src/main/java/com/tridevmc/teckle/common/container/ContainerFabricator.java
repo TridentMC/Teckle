@@ -16,105 +16,99 @@
 
 package com.tridevmc.teckle.common.container;
 
+import com.tridevmc.teckle.common.TeckleObjects;
 import com.tridevmc.teckle.common.tile.TileFabricator;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.InventoryPlayer;
-import net.minecraft.inventory.Container;
-import net.minecraft.inventory.IInventory;
-import net.minecraft.inventory.Slot;
-import net.minecraft.item.ItemStack;
-import net.minecraftforge.items.SlotItemHandler;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 
-/**
- * Created by darkevilmac on 5/10/17.
- */
-public class ContainerFabricator extends Container {
-    public final TileFabricator fabricator;
-    public final EntityPlayer player;
+public class ContainerFabricator extends TeckleMenu<TileFabricator> {
 
+    private static final int GRID_SLOTS = 9;
 
-    public ContainerFabricator(TileFabricator tile, EntityPlayer player) {
-        this.fabricator = tile;
-        this.player = player;
+    private final SimpleContainer preview = new SimpleContainer(1);
+    private final int firstTemplateSlot;
+
+    public ContainerFabricator(int containerId, Inventory inventory, TileFabricator tile) {
+        super(TeckleObjects.menuFabricator.get(), containerId, inventory, tile);
+
+        // The crafting grid, items can only be taken out of it.
+        for (int i = 0; i < 3; ++i) {
+            for (int j = 0; j < 3; ++j) {
+                addSlot(new net.neoforged.neoforge.transfer.item.ResourceHandlerSlot(tile.getCraftingGrid(), tile.getCraftingGrid()::set,
+                        j + i * 3, 8 + j * 18, 17 + i * 18) {
+                    @Override
+                    public boolean mayPlace(ItemStack stack) {
+                        return false;
+                    }
+                });
+            }
+        }
 
         for (int i = 0; i < 3; ++i) {
             for (int j = 0; j < 3; ++j) {
-                this.addSlotToContainer(new InaccessibleSlot(tile.craftingGrid, j + i * 3, 8 + j * 18, 17 + i * 18));
+                addHandlerSlot(tile.getStackHandler(), j + i * 3, 116 + j * 18, 17 + i * 18);
             }
         }
 
-        for (int i = 0; i < 3; ++i) {
-            for (int j = 0; j < 3; ++j) {
-                this.addSlotToContainer(new SlotItemHandler(tile.stackHandler, j + i * 3, 116 + j * 18, 17 + i * 18));
+        addPlayerSlots(inventory, 84);
+
+        // Hidden slots that sync the template and its result to the client.
+        this.firstTemplateSlot = slots.size();
+        for (int i = 0; i < GRID_SLOTS; i++) {
+            addSlot(hiddenSlot(tile.getTemplates(), i));
+        }
+        addSlot(hiddenSlot(preview, 0));
+    }
+
+    private static Slot hiddenSlot(Container container, int index) {
+        return new Slot(container, index, 0, 0) {
+            @Override
+            public boolean isActive() {
+                return false;
             }
-        }
-
-        if (player != null)
-            bindPlayerInventory(player.inventory);
+        };
     }
 
-    protected void bindPlayerInventory(InventoryPlayer inventoryplayer) {
-        for (int i = 0; i < 3; i++) {
-            for (int j = 0; j < 9; j++) {
-                addSlotToContainer(new Slot(inventoryplayer, j + i * 9 + 9, 8 + j * 18, 84 + i * 18));
-            }
-        }
-
-        for (int i = 0; i < 9; i++) {
-            addSlotToContainer(new Slot(inventoryplayer, i, 8 + i * 18, 142));
-        }
+    public ItemStack getTemplate(int index) {
+        return slots.get(firstTemplateSlot + index).getItem();
     }
 
-    @Override
-    public boolean canInteractWith(EntityPlayer player) {
-        return fabricator.isUsableByPlayer(player);
-    }
-
-    @Override
-    public void onCraftMatrixChanged(IInventory inventoryIn) {
+    public ItemStack getResult() {
+        return slots.get(firstTemplateSlot + GRID_SLOTS).getItem();
     }
 
     @Override
-    public ItemStack transferStackInSlot(EntityPlayer playerIn, int index) {
-        ItemStack itemstack = ItemStack.EMPTY;
-        Slot slot = this.inventorySlots.get(index);
-
-        if (slot != null && slot.getHasStack()) {
-            ItemStack itemstack1 = slot.getStack();
-            itemstack = itemstack1.copy();
-
-            if (index < 9) {
-                if (!this.mergeItemStack(itemstack1, 9, 45, true)) {
-                    return ItemStack.EMPTY;
-                }
-            } else if (!this.mergeItemStack(itemstack1, 0, 9, false)) {
-                return ItemStack.EMPTY;
-            }
-
-            if (itemstack1.isEmpty()) {
-                slot.putStack(ItemStack.EMPTY);
-            } else {
-                slot.onSlotChanged();
-            }
-
-            if (itemstack1.getCount() == itemstack.getCount()) {
-                return ItemStack.EMPTY;
-            }
-
-            slot.onTake(playerIn, itemstack1);
+    public void clicked(int slotIndex, int buttonNum, ContainerInput containerInput, Player player) {
+        // Clicking an empty slot of the grid sets the template to whatever's held.
+        if (slotIndex >= 0 && slotIndex < GRID_SLOTS && containerInput == ContainerInput.PICKUP && !slots.get(slotIndex).hasItem()) {
+            tile.setTemplateSlot(slotIndex, getCarried().isEmpty() ? ItemStack.EMPTY : getCarried().copyWithCount(1));
+            return;
         }
 
-        return itemstack;
+        super.clicked(slotIndex, buttonNum, containerInput, player);
     }
 
-    public class InaccessibleSlot extends Slot {
-        public InaccessibleSlot(IInventory inventoryIn, int index, int xPosition, int yPosition) {
-            super(inventoryIn, index, xPosition, yPosition);
-        }
+    @Override
+    public void broadcastChanges() {
+        if (player.level() instanceof ServerLevel level)
+            preview.setItem(0, tile.getTemplateResult(level));
 
-        @Override
-        public boolean isItemValid(ItemStack stack) {
-            return false;
-        }
+        super.broadcastChanges();
+    }
+
+    @Override
+    protected boolean moveIntoMachine(ItemStack stack) {
+        return false;
+    }
+
+    @Override
+    public boolean stillValid(Player player) {
+        return tile.isUsableByPlayer(player);
     }
 }

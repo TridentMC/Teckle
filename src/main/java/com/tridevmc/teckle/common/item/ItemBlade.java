@@ -16,18 +16,46 @@
 
 package com.tridevmc.teckle.common.item;
 
-import net.minecraft.item.Item;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemInstance;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.enchantment.Enchantment;
 
+import javax.annotation.Nullable;
+
+/**
+ * Slices silicon boules, surviving crafting with one less use each time.
+ */
 public class ItemBlade extends Item {
 
-    public ItemBlade() {
-        setMaxStackSize(1);
-        setMaxDamage(64);
+    private static final int USES = 64;
+
+    public ItemBlade(Properties properties) {
+        super(properties.durability(USES));
+    }
+
+    @Nullable
+    @Override
+    public ItemStackTemplate getCraftingRemainder(ItemInstance instance) {
+        int damage = instance.getOrDefault(DataComponents.DAMAGE, 0) + 1;
+        if (damage >= USES)
+            return null;
+
+        return new ItemStackTemplate(instance.typeHolder(), 1,
+                DataComponentPatch.builder().set(DataComponents.DAMAGE, damage).build());
     }
 
     @Override
-    public boolean isDamageable() {
+    public boolean isCombineRepairable(ItemStack stack) {
         return false;
     }
 
+    @Override
+    public boolean supportsEnchantment(ItemStack stack, Holder<Enchantment> enchantment) {
+        return false;
+    }
 }

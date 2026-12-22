@@ -16,83 +16,135 @@
 
 package com.tridevmc.teckle.common;
 
-import com.tridevmc.teckle.api.capabilities.CapabilityWorldNetworkAssistantHolder;
+import com.tridevmc.compound.config.CompoundConfig;
+import com.tridevmc.compound.network.core.CompoundNetwork;
 import com.tridevmc.teckle.api.capabilities.CapabilityWorldNetworkTile;
-import com.tridevmc.teckle.common.network.TeckleNetworking;
-import com.tridevmc.teckle.common.proxy.CommonProxy;
-import com.tridevmc.teckle.common.worldgen.NikoliteOreGenerator;
+import com.tridevmc.teckle.common.tile.TileBeamQuarry;
+import com.tridevmc.teckle.common.tile.base.TileNetworkMember;
+import com.tridevmc.teckle.common.tile.networktiles.NetworkTileBeamQuarry;
+import com.tridevmc.teckle.common.tile.networktiles.NetworkTileBreaker;
+import com.tridevmc.teckle.common.tile.networktiles.NetworkTileFilter;
+import com.tridevmc.teckle.common.tile.networktiles.NetworkTileItemTube;
+import com.tridevmc.teckle.common.tile.networktiles.NetworkTileTransposer;
+import com.tridevmc.teckle.common.tile.retriever.NetworkTileRetrieverInput;
+import com.tridevmc.teckle.common.tile.retriever.NetworkTileRetrieverOutput;
+import com.tridevmc.teckle.common.tile.sortingmachine.NetworkTileSortingMachineInput;
+import com.tridevmc.teckle.common.tile.sortingmachine.NetworkTileSortingMachineOutput;
+import com.tridevmc.teckle.common.worldnetwork.CommandWorldNetworkStats;
 import com.tridevmc.teckle.common.worldnetwork.common.NetworkTileRegistry;
-import mcmultipart.api.multipart.IMultipartTile;
-import net.minecraft.launchwrapper.Launch;
-import net.minecraftforge.common.ForgeChunkManager;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.CapabilityInject;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.Mod.EventHandler;
-import net.minecraftforge.fml.common.Mod.Instance;
-import net.minecraftforge.fml.common.SidedProxy;
-import net.minecraftforge.fml.common.event.FMLInitializationEvent;
-import net.minecraftforge.fml.common.event.FMLInterModComms;
-import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
-import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
-import net.minecraftforge.fml.common.registry.GameRegistry;
+import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkDatabase;
+import com.tridevmc.teckle.common.worldnetwork.common.node.NetworkNodeRegistry;
+import com.tridevmc.teckle.common.worldnetwork.item.ItemNetworkEndpoint;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.fml.event.lifecycle.InterModProcessEvent;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.world.chunk.RegisterTicketControllersEvent;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
 
-import static com.tridevmc.teckle.common.TeckleMod.*;
+import java.util.ArrayList;
+import java.util.List;
 
-@Mod(modid = MOD_ID, name = MOD_NAME, version = MOD_VER, guiFactory = GUI_FACTORY)
+@Mod(TeckleMod.MOD_ID)
 public class TeckleMod {
-    public static final String MOD_ID = "teckle";
-    public static final String MOD_NAME = "Teckle";
-    public static final String MOD_VER = "%VERSION%";
-    public static final String GUI_FACTORY = "com.tridevmc.teckle.client.gui.TeckleGUIFactory";
-    public static final String RESOURCE_DOMAIN = "teckle:";
 
-    public static TeckleObjects OBJECTS;
-    public static boolean INDEV = (Boolean) Launch.blackboard.get("fml.deobfuscatedEnvironment");
+    public static final String MOD_ID = "teckle";
+
     public static TeckleConfiguration CONFIG;
 
-    @Instance
-    public static TeckleMod INSTANCE;
+    public TeckleMod(IEventBus modBus, ModContainer container) {
+        CONFIG = CompoundConfig.of(TeckleConfiguration.class, container);
+        CompoundNetwork.createNetwork(container, "network");
+        TeckleObjects.register(modBus);
 
-    @CapabilityInject(IMultipartTile.class)
-    public static Capability<?> MULTIPART_CAPABILITY;
+        modBus.addListener(this::onCommonSetup);
+        modBus.addListener(this::onRegisterCapabilities);
+        modBus.addListener(this::onInterModProcess);
+        modBus.addListener((RegisterTicketControllersEvent e) -> e.register(TileBeamQuarry.TICKETS));
 
-    @SidedProxy(serverSide = "com.tridevmc.teckle.common.proxy.CommonProxy",
-            clientSide = "com.tridevmc.teckle.client.proxy.ClientProxy")
-    public static CommonProxy PROXY;
-
-    @EventHandler
-    public void onPreInit(FMLPreInitializationEvent e) {
-        PROXY.registerHandlers();
-        CONFIG = TeckleConfiguration.createConfig(e);
-        OBJECTS = new TeckleObjects();
-
-        OBJECTS.preInit(e);
-        CapabilityWorldNetworkTile.register();
-        CapabilityWorldNetworkAssistantHolder.register();
-        TeckleNetworking.setupNetwork();
-        GameRegistry.registerWorldGenerator(new NikoliteOreGenerator(), 2);
-
-        PROXY.registerRenderers(e.getModState());
+        NeoForge.EVENT_BUS.register(WorldNetworkDatabase.class);
+        NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> CommandWorldNetworkStats.register(e.getDispatcher()));
+        NeoForge.EVENT_BUS.addListener(this::onServerStarted);
+        NeoForge.EVENT_BUS.addListener(this::onPlayerConnect);
+        NeoForge.EVENT_BUS.addListener(this::onPlayerDisconnect);
     }
 
-    @EventHandler
-    public void onInit(FMLInitializationEvent e) {
-        OBJECTS.init(e);
-        PROXY.registerRenderers(e.getModState());
-    }
-
-    @EventHandler
-    public void onPostInit(FMLPostInitializationEvent e) {
-        OBJECTS.postInit(e);
-        PROXY.registerRenderers(e.getModState());
-
-        ForgeChunkManager.setForcedChunkLoadingCallback(this, (tickets, world) -> {
+    private void onCommonSetup(FMLCommonSetupEvent e) {
+        e.enqueueWork(() -> {
+            registerNetworkTile("item_tube", NetworkTileItemTube.class);
+            registerNetworkTile("filter", NetworkTileFilter.class);
+            registerNetworkTile("transposer", NetworkTileTransposer.class);
+            registerNetworkTile("sortingmachine_in", NetworkTileSortingMachineInput.class);
+            registerNetworkTile("sortingmachine_out", NetworkTileSortingMachineOutput.class);
+            registerNetworkTile("retriever_in", NetworkTileRetrieverInput.class);
+            registerNetworkTile("retriever_out", NetworkTileRetrieverOutput.class);
+            registerNetworkTile("beamquarry", NetworkTileBeamQuarry.class);
+            registerNetworkTile("breaker", NetworkTileBreaker.class);
+            NetworkNodeRegistry.registerNetworkNode(Identifier.fromNamespaceAndPath(MOD_ID, "itemendpoint"), ItemNetworkEndpoint.class);
         });
     }
 
-    @EventHandler
-    public void onIMCsReceived(FMLInterModComms.IMCEvent e) {
-        NetworkTileRegistry.handleIMCEvent(e);
+    private static void registerNetworkTile(String name, Class<? extends com.tridevmc.teckle.api.capabilities.WorldNetworkTile> clazz) {
+        NetworkTileRegistry.registerNetworkTile(Identifier.fromNamespaceAndPath(MOD_ID, name), clazz);
+    }
+
+    private void onRegisterCapabilities(RegisterCapabilitiesEvent e) {
+        // Every block entity that's part of a network exposes its network tiles.
+        for (var type : List.of(TeckleObjects.tileItemTube, TeckleObjects.tileFilter, TeckleObjects.tileTransposer,
+                TeckleObjects.tileSortingMachine, TeckleObjects.tileRetriever, TeckleObjects.tileBreaker,
+                TeckleObjects.tileBeamQuarry)) {
+            e.registerBlockEntity(CapabilityWorldNetworkTile.NETWORK_TILE_CAPABILITY, type.get(),
+                    (tile, side) -> ((TileNetworkMember) tile).getNetworkTile(side));
+        }
+
+        e.registerBlockEntity(Capabilities.Item.BLOCK, TeckleObjects.tileAlloyFurnace.get(),
+                (tile, side) -> side == null ? null : tile.getItemHandler(side));
+        e.registerBlockEntity(Capabilities.Item.BLOCK, TeckleObjects.tileFabricator.get(),
+                (tile, side) -> tile.getStackHandler());
+        e.registerBlockEntity(Capabilities.Item.BLOCK, TeckleObjects.tileBeamQuarry.get(),
+                (tile, side) -> tile.getItemHandler(side));
+        e.registerBlockEntity(Capabilities.Energy.BLOCK, TeckleObjects.tileBeamQuarry.get(),
+                (tile, side) -> side == null || side == tile.getFacing().getOpposite() ? null : tile.getEnergyStorage());
+    }
+
+    private void onInterModProcess(InterModProcessEvent e) {
+        NetworkTileRegistry.handleIMCMessages(e.getIMCStream("RegisterTile"::equals));
+    }
+
+    private void onServerStarted(ServerStartedEvent e) {
+        if (TeckleLog.INDEV || CONFIG.skipOreChecks)
+            return;
+
+        List<String> missing = new ArrayList<>();
+        for (String ore : new String[]{"silver", "tin", "copper"}) {
+            TagKey<Item> tag = TagKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath("c", "ingots/" + ore));
+            if (!BuiltInRegistries.ITEM.getTagOrEmpty(tag).iterator().hasNext())
+                missing.add(ore);
+        }
+
+        if (!missing.isEmpty())
+            TeckleLog.warn("Tin, silver and copper ingots are needed for Teckle's recipes, but there are none of: " + String.join(", ", missing));
+    }
+
+    private void onPlayerConnect(PlayerEvent.PlayerLoggedInEvent e) {
+        if (e.getEntity() instanceof ServerPlayer player && TeckleLog.isDeveloper(player))
+            TeckleLog.developerPlayer = player;
+    }
+
+    private void onPlayerDisconnect(PlayerEvent.PlayerLoggedOutEvent e) {
+        if (TeckleLog.isDeveloper(e.getEntity()))
+            TeckleLog.developerPlayer = null;
     }
 }

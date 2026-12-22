@@ -16,25 +16,33 @@
 
 package com.tridevmc.teckle.common.container;
 
-import com.tridevmc.teckle.common.network.messages.clientbound.SortingMachineSelectorMessage;
+import com.tridevmc.teckle.common.TeckleObjects;
+import com.tridevmc.teckle.common.helper.ColourHelper;
 import com.tridevmc.teckle.common.tile.sortingmachine.TileSortingMachine;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.InventoryPlayer;
-import net.minecraft.inventory.Container;
-import net.minecraft.inventory.Slot;
-import net.minecraft.item.ItemStack;
-import net.minecraftforge.items.SlotItemHandler;
+import com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode.PullMode;
+import com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode.SortMode;
+import com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode.SortModeType;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.DyeColor;
 
-public class ContainerSortingMachine extends Container {
+import javax.annotation.Nullable;
+import java.util.function.IntSupplier;
 
-    public EntityPlayer player;
-    public TileSortingMachine sortingMachine;
+public class ContainerSortingMachine extends TeckleMenu<TileSortingMachine> {
 
-    private int selectorPos = -1;
+    // Buttons 0 to 15 cycle the colour of a compartment, even ones forwards and odd ones backwards.
+    public static final int NEXT_ROUTE_BUTTON = 16;
+    public static final int PREVIOUS_ROUTE_BUTTON = 17;
+    public static final int SORT_TYPE_BUTTON = 18;
+    public static final int SORT_MODE_BUTTON = 19;
+    public static final int PULL_MODE_BUTTON = 20;
 
-    public ContainerSortingMachine(TileSortingMachine tileSortingMachine, EntityPlayer player) {
-        this.player = player;
-        this.sortingMachine = tileSortingMachine;
+    private final IntSupplier[] colours = new IntSupplier[8];
+    private final IntSupplier defaultRoute, sortMode, pullMode, selectorPosition;
+
+    public ContainerSortingMachine(int containerId, Inventory inventory, TileSortingMachine tile) {
+        super(TeckleObjects.menuSortingMachine.get(), containerId, inventory, tile);
 
         for (int box = 0; box < 8; box++) {
             int xS = 11 + ((box & 3) * 40);
@@ -42,77 +50,94 @@ public class ContainerSortingMachine extends Container {
             for (int slot = 0; slot < 6; slot++) {
                 int slotNumber = (box * 6) + slot;
                 int xPos = xS + ((slot & 1) * 18);
-                int yPos = yS + ((slot >= 2 ? (slot >= 4 ? 2 : 1) : 0) * 18);
-                this.addSlotToContainer(new SlotItemHandler(tileSortingMachine.filterData.getHandler(), slotNumber, xPos, yPos));
+                int yPos = yS + ((slot / 2) * 18);
+
+                addHandlerSlot(tile.getFilterData().getHandler(), slotNumber, xPos, yPos);
             }
         }
 
-        bindPlayerInventory(player.inventory);
+        addPlayerSlots(inventory, 160);
+
+        for (int i = 0; i < colours.length; i++) {
+            int compartment = i;
+            colours[i] = sync(() -> tile.colours[compartment] == null ? -1 : tile.colours[compartment].getId());
+        }
+        this.defaultRoute = sync(() -> tile.defaultRoute.getMetadata());
+        this.sortMode = sync(() -> tile.getSortMode().getID());
+        this.pullMode = sync(() -> tile.getPullMode().getID());
+        this.selectorPosition = sync(() -> tile.getSortMode().selectorPosition(tile));
     }
 
-    protected void bindPlayerInventory(InventoryPlayer inventoryplayer) {
-        for (int i = 0; i < 3; i++) {
-            for (int j = 0; j < 9; j++) {
-                addSlotToContainer(new Slot(inventoryplayer, j + i * 9 + 9, 8 + j * 18, 76 + 84 + i * 18));
-            }
-        }
-
-        for (int i = 0; i < 9; i++) {
-            addSlotToContainer(new Slot(inventoryplayer, i, 8 + i * 18, 76 + 142));
-        }
+    @Nullable
+    public DyeColor getColour(int compartment) {
+        int colour = colours[compartment].getAsInt();
+        return colour < 0 ? null : DyeColor.byId(colour);
     }
 
-
-    @Override
-    public ItemStack transferStackInSlot(EntityPlayer playerIn, int index) {
-        ItemStack itemstack = ItemStack.EMPTY;
-        Slot slot = this.inventorySlots.get(index);
-
-        if (slot != null && slot.getHasStack()) {
-            ItemStack itemstack1 = slot.getStack();
-            itemstack = itemstack1.copy();
-
-            if (index < 48) {
-                if (!this.mergeItemStack(itemstack1, 48, 84, true)) {
-                    return ItemStack.EMPTY;
-                }
-            } else if (!this.mergeItemStack(itemstack1, 0, 48, false)) {
-                return ItemStack.EMPTY;
-            }
-
-            if (itemstack1.isEmpty()) {
-                slot.putStack(ItemStack.EMPTY);
-            } else {
-                slot.onSlotChanged();
-            }
-
-            if (itemstack1.getCount() == itemstack.getCount()) {
-                return ItemStack.EMPTY;
-            }
-
-            slot.onTake(playerIn, itemstack1);
-        }
-
-        return itemstack;
+    public TileSortingMachine.DefaultRoute getDefaultRoute() {
+        return TileSortingMachine.DefaultRoute.byMetadata(defaultRoute.getAsInt());
     }
 
     /**
-     * Determines whether supplied player can use this container
-     *
-     * @param playerIn
+     * @return a fresh instance of the machine's current sort mode, for its name and type.
      */
-    @Override
-    public boolean canInteractWith(EntityPlayer playerIn) {
-        return sortingMachine.isUsableByPlayer(playerIn);
+    public SortMode getSortMode() {
+        return SortMode.create(sortMode.getAsInt());
+    }
+
+    /**
+     * @return a fresh instance of the machine's current pull mode, for its name and icon.
+     */
+    public PullMode getPullMode() {
+        return PullMode.create(pullMode.getAsInt());
+    }
+
+    public int getSelectorPosition() {
+        return selectorPosition.getAsInt();
     }
 
     @Override
-    public void detectAndSendChanges() {
-        super.detectAndSendChanges();
-
-        if (selectorPos != sortingMachine.getSortMode().selectorPosition(sortingMachine)) {
-            this.selectorPos = sortingMachine.getSortMode().selectorPosition(sortingMachine);
-            new SortingMachineSelectorMessage(selectorPos, sortingMachine.getPos()).sendToAllWatching(sortingMachine);
+    public boolean clickMenuButton(Player player, int buttonId) {
+        if (buttonId >= 0 && buttonId < NEXT_ROUTE_BUTTON) {
+            int compartment = buttonId / 2;
+            tile.colours[compartment] = ColourHelper.cycleColour(tile.colours[compartment], buttonId % 2 == 1);
+        } else if (buttonId == NEXT_ROUTE_BUTTON || buttonId == PREVIOUS_ROUTE_BUTTON) {
+            int routes = TileSortingMachine.DefaultRoute.values().length;
+            int offset = buttonId == NEXT_ROUTE_BUTTON ? 1 : routes - 1;
+            tile.defaultRoute = TileSortingMachine.DefaultRoute.byMetadata((tile.defaultRoute.getMetadata() + offset) % routes);
+        } else if (buttonId == SORT_TYPE_BUTTON) {
+            SortModeType type = tile.getSortMode().type == SortModeType.COMPARTMENT ? SortModeType.SLOT : SortModeType.COMPARTMENT;
+            tile.setSortMode(SortMode.create(type.getDefaultMode()));
+        } else if (buttonId == SORT_MODE_BUTTON) {
+            SortModeType type = tile.getSortMode().type;
+            int mode = tile.getSortMode().getID();
+            tile.setSortMode(SortMode.create(mode < type.maxID() ? mode + 1 : type.minID()));
+        } else if (buttonId == PULL_MODE_BUTTON) {
+            cyclePullMode();
+        } else {
+            return false;
         }
+
+        tile.setChanged();
+        return true;
+    }
+
+    private void cyclePullMode() {
+        if (tile.getSource() == null)
+            return;
+
+        int mode = (tile.getPullMode().getID() + 1) % PullMode.PULL_MODES.size();
+        int sortMode = tile.getSortMode().getID();
+        // Sweeping only works with the selector modes.
+        if (mode == PullMode.SINGLE_SWEEP && sortMode != SortMode.COMPARTMENT_FULL_MATCH_SELECTOR
+                && sortMode != SortMode.COMPARTMENT_PARTIAL_MATCH_SELECTOR) {
+            mode = (mode + 1) % PullMode.PULL_MODES.size();
+        }
+        tile.setPullMode(PullMode.create(mode));
+    }
+
+    @Override
+    public boolean stillValid(Player player) {
+        return tile.isUsableByPlayer(player);
     }
 }

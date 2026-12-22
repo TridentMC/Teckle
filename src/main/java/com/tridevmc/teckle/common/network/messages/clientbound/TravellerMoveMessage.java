@@ -16,33 +16,28 @@
 
 package com.tridevmc.teckle.common.network.messages.clientbound;
 
-import com.elytradev.concrete.network.NetworkContext;
-import com.elytradev.concrete.network.annotation.field.MarshalledAs;
-import com.elytradev.concrete.network.annotation.type.ReceivedOn;
+import com.tridevmc.compound.network.message.RegisteredMessage;
 import com.tridevmc.teckle.client.worldnetwork.ClientTravellerManager;
-import com.tridevmc.teckle.client.worldnetwork.DummyNetworkTraveller;
 import com.tridevmc.teckle.common.network.messages.TeckleMessage;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import com.tridevmc.teckle.common.worldnetwork.common.pathing.WorldNetworkPath;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraftforge.fml.relauncher.Side;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.fml.LogicalSide;
 
-import java.util.UUID;
+import javax.annotation.Nullable;
 
 /**
  * Handles changes in a travellers path on the client.
  */
-@ReceivedOn(Side.CLIENT)
+@RegisteredMessage(channel = "network", destination = LogicalSide.CLIENT)
 public class TravellerMoveMessage extends TeckleMessage {
 
-    @MarshalledAs("int")
     public int pathIndex = -1;
-    public NBTTagCompound data;
+    public CompoundTag data;
     public WorldNetworkPath path;
 
-
-    public TravellerMoveMessage(NetworkContext ctx) {
+    public TravellerMoveMessage() {
     }
 
     public TravellerMoveMessage(WorldNetworkTraveller traveller) {
@@ -52,21 +47,7 @@ public class TravellerMoveMessage extends TeckleMessage {
     }
 
     @Override
-    protected void handle(EntityPlayer sender) {
-        UUID id = data.getUniqueId("id");
-        if (ClientTravellerManager.get(id) == null)
-            return;
-
-        float travelledDistance = ClientTravellerManager.get(id).travelledDistance;
-        path.setIndex(pathIndex);
-        DummyNetworkTraveller traveller = new DummyNetworkTraveller(data, path);
-        traveller.travelledDistance = travelledDistance;
-        if (pathIndex > 0) {
-            traveller.previousNode = path.prev();
-            traveller.currentNode = path.next();
-            traveller.nextNode = path.next();
-        }
-        ClientTravellerManager.removeTraveller(data, true);
-        ClientTravellerManager.put(data, traveller);
+    public void handle(@Nullable Player player) {
+        ClientTravellerManager.move(data, path, pathIndex);
     }
 }

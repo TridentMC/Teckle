@@ -1,40 +1,25 @@
 package com.tridevmc.teckle.common.item;
 
-import com.tridevmc.teckle.common.TeckleObjects;
 import com.tridevmc.teckle.common.util.BlueprintUtil;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.I18n;
-import net.minecraft.client.util.ITooltipFlag;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.crafting.IRecipe;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
-
-import javax.annotation.Nullable;
-import java.util.List;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 
 public class ItemBlueprint extends Item {
-    public ItemBlueprint() {
-        setMaxStackSize(1);
-        setCreativeTab(TeckleObjects.creativeTab);
+
+    public ItemBlueprint(Properties properties) {
+        super(properties.stacksTo(1));
     }
 
     @Override
-    @SideOnly(Side.CLIENT)
-    public String getItemStackDisplayName(ItemStack stack) {
-        ItemStack out = BlueprintUtil.getRecipeFromBlueprint(stack, Minecraft.getMinecraft().world)
-                .map(IRecipe::getRecipeOutput).orElse(ItemStack.EMPTY);
+    public Component getName(ItemStack stack) {
+        ItemStack out = BlueprintUtil.getResultFromBlueprint(stack);
+
         if (out.isEmpty())
-            return I18n.format("item.teckle.blueprint.empty.name");
-        if (out.getItem() == TeckleObjects.itemBlueprint)
-            return super.getItemStackDisplayName(stack) + " (" + super.getItemStackDisplayName(out) + ")";
-        return super.getItemStackDisplayName(stack) + " (" + out.getDisplayName() + ")";
-    }
+            return Component.translatable("item.teckle.blueprint.empty");
 
-    @Override
-    public void addInformation(ItemStack stack, @Nullable World worldIn, List<String> tooltip, ITooltipFlag flagIn) {
-        super.addInformation(stack, worldIn, tooltip, flagIn);
+        // A blueprint of a blueprint would otherwise recurse through the names.
+        Component outName = out.getItem() == this ? super.getName(out) : out.getHoverName();
+        return super.getName(stack).copy().append(" (").append(outName).append(")");
     }
 }

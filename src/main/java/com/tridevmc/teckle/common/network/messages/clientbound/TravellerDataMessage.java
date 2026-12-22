@@ -16,87 +16,56 @@
 
 package com.tridevmc.teckle.common.network.messages.clientbound;
 
-import com.elytradev.concrete.network.NetworkContext;
-import com.elytradev.concrete.network.annotation.field.MarshalledAs;
-import com.elytradev.concrete.network.annotation.type.ReceivedOn;
+import com.tridevmc.compound.network.message.RegisteredMessage;
 import com.tridevmc.teckle.client.worldnetwork.ClientTravellerManager;
-import com.tridevmc.teckle.client.worldnetwork.DummyNetworkTraveller;
 import com.tridevmc.teckle.common.network.messages.TeckleMessage;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
-import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
 import com.tridevmc.teckle.common.worldnetwork.common.pathing.WorldNetworkPath;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.math.BlockPos;
-import net.minecraftforge.fml.relauncher.Side;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.fml.LogicalSide;
 
-import java.util.Objects;
+import javax.annotation.Nullable;
 
 /**
  * Adds or removes travellers and their paths to the client.
  */
-@ReceivedOn(Side.CLIENT)
+@RegisteredMessage(channel = "network", destination = LogicalSide.CLIENT)
 public class TravellerDataMessage extends TeckleMessage {
 
-    private static final BlockPos IMPOSSIBLEPOS = new BlockPos(0, -1, 0);
-
-    @MarshalledAs("float")
     public float travelledDistance = 0F;
-    public NBTTagCompound data;
-    public BlockPos prev, current;
+    public CompoundTag data;
+    public BlockPos current;
     public WorldNetworkPath path;
     public Action action;
+    public boolean followPath;
 
-    public TravellerDataMessage(NetworkContext ctx) {
+    public TravellerDataMessage() {
     }
 
     public TravellerDataMessage(Action action, WorldNetworkTraveller traveller) {
+        this(action, traveller, false);
+    }
+
+    /**
+     * @param followPath true if the client should find the traveller's position from the start of its path,
+     *                   rather than using its current node.
+     */
+    public TravellerDataMessage(Action action, WorldNetworkTraveller traveller, boolean followPath) {
         this.action = action;
         this.data = traveller.data;
         this.current = traveller.currentNode.getPosition();
-        this.path = traveller.activePath;
+        this.followPath = followPath;
+        this.path = traveller.activePath != null ? traveller.activePath : new WorldNetworkPath();
         this.travelledDistance = traveller.travelledDistance;
-
-        this.prev = IMPOSSIBLEPOS;
-
-        // Prevents an NPE with concrete because it hates null :^)
-        if (path == null)
-            path = WorldNetworkPath.NOT_POSSIBLE;
-    }
-
-    public TravellerDataMessage(Action action, WorldNetworkTraveller traveller, BlockPos current, BlockPos previous) {
-        super();
-        this.action = action;
-        this.data = traveller.data;
-        this.current = current;
-        this.prev = previous;
-        this.path = traveller.activePath;
-        this.travelledDistance = traveller.travelledDistance;
-
-        // Prevents an NPE with concrete because it hates null :^)
-        if (path == null)
-            path = WorldNetworkPath.NOT_POSSIBLE;
     }
 
     @Override
-    protected void handle(EntityPlayer sender) {
-        if (Objects.equals(action, Action.REGISTER)) {
-            DummyNetworkTraveller traveller = new DummyNetworkTraveller(data, path);
-            traveller.activePath = path;
-            if (!Objects.equals(prev, IMPOSSIBLEPOS)) {
-                traveller.previousNode = path.next();
-                traveller.currentNode = path.next();
-                traveller.nextNode = path.next();
-            } else {
-                traveller.previousNode = new WorldNetworkNode(null, prev, null);
-                traveller.currentNode = new WorldNetworkNode(null, current, null);
-                traveller.nextNode = path.next();
-            }
-
-            traveller.travelledDistance = this.travelledDistance;
-
-            ClientTravellerManager.put(data, traveller);
-        } else if (Objects.equals(action, Action.UNREGISTER)) {
+    public void handle(@Nullable Player player) {
+        if (action == Action.REGISTER) {
+            ClientTravellerManager.register(data, path, followPath ? null : current, travelledDistance);
+        } else if (action == Action.UNREGISTER) {
             ClientTravellerManager.removeTraveller(data, true);
         }
     }

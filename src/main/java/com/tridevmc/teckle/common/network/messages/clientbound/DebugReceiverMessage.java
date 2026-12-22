@@ -1,28 +1,23 @@
 package com.tridevmc.teckle.common.network.messages.clientbound;
 
-import com.elytradev.concrete.network.NetworkContext;
-import com.elytradev.concrete.network.annotation.field.MarshalledAs;
-import com.elytradev.concrete.network.annotation.type.ReceivedOn;
+import com.tridevmc.compound.network.message.RegisteredMessage;
+import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.network.messages.TeckleMessage;
-import net.minecraft.client.Minecraft;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.text.TextComponentString;
-import net.minecraftforge.fml.relauncher.Side;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.fml.LogicalSide;
 
-import java.util.Objects;
+import javax.annotation.Nullable;
 
 /**
  * Handles debug messages for developers, currently just for me.
  */
-@ReceivedOn(Side.CLIENT)
+@RegisteredMessage(channel = "network", destination = LogicalSide.CLIENT)
 public class DebugReceiverMessage extends TeckleMessage {
 
-    public static boolean ACTIVE;
-    @MarshalledAs("string")
     public String message = "";
 
-    public DebugReceiverMessage(NetworkContext ctx) {
-        super();
+    public DebugReceiverMessage() {
     }
 
     public DebugReceiverMessage(String message) {
@@ -30,9 +25,9 @@ public class DebugReceiverMessage extends TeckleMessage {
     }
 
     @Override
-    protected void handle(EntityPlayer receiver) {
-        if (receiver != null && Objects.equals(receiver.getGameProfile().getName(), "darkevilmac") && ACTIVE) {
-            Minecraft.getMinecraft().ingameGUI.getChatGUI().printChatMessage(new TextComponentString(message));
+    public void handle(@Nullable Player receiver) {
+        if (receiver != null && TeckleLog.isDeveloper(receiver) && TeckleLog.debugChatActive) {
+            receiver.sendSystemMessage(Component.literal(message));
         }
     }
 }

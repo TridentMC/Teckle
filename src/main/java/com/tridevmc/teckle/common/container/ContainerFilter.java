@@ -16,78 +16,53 @@
 
 package com.tridevmc.teckle.common.container;
 
+import com.tridevmc.teckle.common.TeckleObjects;
+import com.tridevmc.teckle.common.helper.ColourHelper;
 import com.tridevmc.teckle.common.tile.TileFilter;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.InventoryPlayer;
-import net.minecraft.inventory.Container;
-import net.minecraft.inventory.Slot;
-import net.minecraft.item.ItemStack;
-import net.minecraftforge.items.SlotItemHandler;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.DyeColor;
 
-public class ContainerFilter extends Container {
-    public final TileFilter filter;
-    public final EntityPlayer player;
+import javax.annotation.Nullable;
+import java.util.function.IntSupplier;
 
-    public ContainerFilter(TileFilter tile, EntityPlayer player) {
-        this.filter = tile;
-        this.player = player;
+public class ContainerFilter extends TeckleMenu<TileFilter> {
+
+    public static final int NEXT_COLOUR_BUTTON = 0;
+    public static final int PREVIOUS_COLOUR_BUTTON = 1;
+
+    private final IntSupplier colour;
+
+    public ContainerFilter(int containerId, Inventory inventory, TileFilter tile) {
+        super(TeckleObjects.menuFilter.get(), containerId, inventory, tile);
 
         for (int i = 0; i < 3; ++i) {
             for (int j = 0; j < 3; ++j) {
-                this.addSlotToContainer(new SlotItemHandler(tile.filterData.getHandler(), j + i * 3, 62 + j * 18, 17 + i * 18));
+                addHandlerSlot(tile.getFilterData().getHandler(), j + i * 3, 62 + j * 18, 17 + i * 18);
             }
         }
-        bindPlayerInventory(player.inventory);
+
+        addPlayerSlots(inventory, 84);
+
+        this.colour = sync(() -> tile.colour == null ? -1 : tile.colour.getId());
     }
 
-    protected void bindPlayerInventory(InventoryPlayer inventoryplayer) {
-        for (int i = 0; i < 3; i++) {
-            for (int j = 0; j < 9; j++) {
-                addSlotToContainer(new Slot(inventoryplayer, j + i * 9 + 9, 8 + j * 18, 84 + i * 18));
-            }
-        }
-
-        for (int i = 0; i < 9; i++) {
-            addSlotToContainer(new Slot(inventoryplayer, i, 8 + i * 18, 142));
-        }
+    @Nullable
+    public DyeColor getColour() {
+        return colour.getAsInt() < 0 ? null : DyeColor.byId(colour.getAsInt());
     }
 
     @Override
-    public boolean canInteractWith(EntityPlayer player) {
-        return filter.isUsableByPlayer(player);
+    public boolean clickMenuButton(Player player, int buttonId) {
+        if (buttonId != NEXT_COLOUR_BUTTON && buttonId != PREVIOUS_COLOUR_BUTTON)
+            return false;
+
+        tile.setColour(ColourHelper.cycleColour(tile.colour, buttonId == PREVIOUS_COLOUR_BUTTON));
+        return true;
     }
 
     @Override
-    public ItemStack transferStackInSlot(EntityPlayer playerIn, int index) {
-        ItemStack itemstack = ItemStack.EMPTY;
-        Slot slot = this.inventorySlots.get(index);
-
-        if (slot != null && slot.getHasStack()) {
-            ItemStack itemstack1 = slot.getStack();
-            itemstack = itemstack1.copy();
-
-            if (index < 9) {
-                if (!this.mergeItemStack(itemstack1, 9, 45, true)) {
-                    return ItemStack.EMPTY;
-                }
-            } else if (!this.mergeItemStack(itemstack1, 0, 9, false)) {
-                return ItemStack.EMPTY;
-            }
-
-            if (itemstack1.isEmpty()) {
-                slot.putStack(ItemStack.EMPTY);
-            } else {
-                slot.onSlotChanged();
-            }
-
-            if (itemstack1.getCount() == itemstack.getCount()) {
-                return ItemStack.EMPTY;
-            }
-
-            slot.onTake(playerIn, itemstack1);
-        }
-
-        return itemstack;
+    public boolean stillValid(Player player) {
+        return tile.isUsableByPlayer(player);
     }
-
 }
