@@ -26,7 +26,7 @@ import java.util.function.Supplier;
 public abstract class PullMode {
 
     /**
-     * All of the pull modes, the index of a mode is its id.
+     * All of the pull modes, sorted by id.
      */
     public static final List<Supplier<PullMode>> PULL_MODES = List.of(PullModeSingleStep::new, PullModeSingleSweep::new, PullModeAuto::new);
 

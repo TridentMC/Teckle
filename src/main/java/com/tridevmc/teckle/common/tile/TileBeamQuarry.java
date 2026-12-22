@@ -60,7 +60,7 @@ public class TileBeamQuarry extends TileNetworkMember implements MenuProvider, I
 
     public int left, right, forward;
 
-    // Positions of the stairs to build down into the quarry, the boolean is true once placed.
+    // The boolean is true once the stair is placed.
     private final List<StairPosition> stairPositions = new ArrayList<>();
 
     private AdvancedStackHandlerEntry bufferData, junkSupply;
@@ -448,9 +448,6 @@ public class TileBeamQuarry extends TileNetworkMember implements MenuProvider, I
         return chunkPositions;
     }
 
-    /**
-     * Shows the border of the quarry area while it's stopped.
-     */
     private void showBounds() {
         if (isActive() || min.equals(max) || level.getGameTime() % 3 != 0)
             return;

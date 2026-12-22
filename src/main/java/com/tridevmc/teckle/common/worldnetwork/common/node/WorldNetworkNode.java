@@ -31,9 +31,12 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.UUID;
 
+/**
+ * A node in a worldnetwork, contains the position and the current travellers.
+ */
 public class WorldNetworkNode {
 
-    // Empty node, used instead of null because fuck NPEs. Positioned below anything that can exist.
+    // Empty node, used instead of null because fuck NPEs.
     public static final WorldNetworkNode NONE = new WorldNetworkNode();
     public WorldNetworkTile tile = null;
     private BlockPos position;
@@ -89,8 +92,9 @@ public class WorldNetworkNode {
     }
 
     /**
-     * @param side the side attempting to connect from.
-     * @return true if the connection is allowed, false otherwise.
+     * Forward method for network tiles, returns true if no network tile is associated with this.
+     * <p>
+     * Used to determine if this node can be connected to from the given side.
      */
     public boolean canConnectTo(Direction side) {
         return getNetworkTile() == null || getNetworkTile().canConnectTo(side);

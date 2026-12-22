@@ -22,7 +22,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * The deployer, it's never been implemented so all it does is light up when powered.
+ * The deployer, never got implemented so it just lights up when powered.
  */
 public class BlockPlacer extends BlockTransposer {
 

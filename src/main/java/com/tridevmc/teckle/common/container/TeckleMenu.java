@@ -14,7 +14,7 @@ import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
 import java.util.function.IntSupplier;
 
 /**
- * The menu of a machine, its own slots come before the player's.
+ * Base menu for machines, machine slots go before player slots.
  */
 public abstract class TeckleMenu<T extends BlockEntity> extends CompoundContainerMenu {
 
@@ -33,7 +33,7 @@ public abstract class TeckleMenu<T extends BlockEntity> extends CompoundContaine
     }
 
     /**
-     * Call once all of the machine's slots have been added.
+     * Call this after adding all of the machine slots.
      */
     protected void addPlayerSlots(Inventory inventory, int y) {
         machineSlots = slots.size();
@@ -41,9 +41,9 @@ public abstract class TeckleMenu<T extends BlockEntity> extends CompoundContaine
     }
 
     /**
-     * Keeps a value on the server in sync with the client, data slots only carry 16 bits.
+     * Sync a value to the client, split up because data slots are only 16 bits.
      *
-     * @return the value, on either side.
+     * @return the synced value.
      */
     protected IntSupplier sync(IntSupplier value) {
         boolean client = player.level().isClientSide();

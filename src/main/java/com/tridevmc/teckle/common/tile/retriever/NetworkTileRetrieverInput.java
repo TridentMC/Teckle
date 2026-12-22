@@ -19,9 +19,7 @@ import java.util.*;
 
 public class NetworkTileRetrieverInput extends NetworkTileRetrieverBase {
 
-    /**
-     * Everything the retriever can pull from, closest first.
-     */
+    // Sorted by distance, closest first.
     private final List<PathNode> sourceNodes = new ArrayList<>();
     private boolean sourcesOutdated = true;
 

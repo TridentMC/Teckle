@@ -31,7 +31,7 @@ import java.util.function.IntSupplier;
 
 public class ContainerSortingMachine extends TeckleMenu<TileSortingMachine> {
 
-    // Buttons 0 to 15 cycle the colour of a compartment, even ones forwards and odd ones backwards.
+    // 0 to 15 are for compartment colours, even goes forward and odd goes in reverse.
     public static final int NEXT_ROUTE_BUTTON = 16;
     public static final int PREVIOUS_ROUTE_BUTTON = 17;
     public static final int SORT_TYPE_BUTTON = 18;
@@ -122,7 +122,7 @@ public class ContainerSortingMachine extends TeckleMenu<TileSortingMachine> {
 
         int mode = (tile.getPullMode().getID() + 1) % PullMode.PULL_MODES.size();
         int sortMode = tile.getSortMode().getID();
-        // Sweeping only works with the selector modes.
+        // Prevent us from using an invalid pull mode if possible.
         if (mode == PullMode.SINGLE_SWEEP && sortMode != SortMode.COMPARTMENT_FULL_MATCH_SELECTOR
                 && sortMode != SortMode.COMPARTMENT_PARTIAL_MATCH_SELECTOR) {
             mode = (mode + 1) % PullMode.PULL_MODES.size();

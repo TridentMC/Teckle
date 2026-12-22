@@ -49,8 +49,7 @@ public class TravellerDataMessage extends TeckleMessage {
     }
 
     /**
-     * @param followPath true if the client should find the traveller's position from the start of its path,
-     *                   rather than using its current node.
+     * @param followPath if true the client uses the start of the path, if false it uses the current node.
      */
     public TravellerDataMessage(Action action, WorldNetworkTraveller traveller, boolean followPath) {
         this.action = action;

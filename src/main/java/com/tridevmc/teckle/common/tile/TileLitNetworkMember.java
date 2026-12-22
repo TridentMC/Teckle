@@ -11,11 +11,11 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
 /**
- * A network member that lights up while it's working.
+ * Network member that lights up when it does something.
  */
 public abstract class TileLitNetworkMember extends TileNetworkMember implements ITickingTile {
 
-    // Long enough for the light to be seen after a short pulse.
+    // Stay lit long enough to notice.
     private static final int LIT_TICKS = 4;
 
     private boolean powered;
@@ -33,9 +33,9 @@ public abstract class TileLitNetworkMember extends TileNetworkMember implements 
     }
 
     /**
-     * Tracks the redstone signal of the block.
+     * Update the redstone state of this tile.
      *
-     * @return true if this is the start of a pulse.
+     * @return true if it just got powered, false otherwise.
      */
     public boolean updatePower(boolean hasSignal) {
         boolean pulsed = hasSignal && !powered;

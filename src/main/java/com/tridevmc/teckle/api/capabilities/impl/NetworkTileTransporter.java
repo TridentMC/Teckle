@@ -25,7 +25,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 
 /**
- * A simple network tile that only creates a node of the given class, used for things that just move travellers.
+ * Framework to build on for network tiles, doesn't implement everything you will need to make adjustments.
  */
 public abstract class NetworkTileTransporter extends WorldNetworkTile {
     public Class<? extends WorldNetworkNode> nodeClazz;

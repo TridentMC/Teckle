@@ -18,7 +18,7 @@ public class GuiBeamQuarry extends GuiTeckle<ContainerBeamQuarry> {
     private static final Identifier BUTTON = Identifier.withDefaultNamespace("widget/button");
     private static final Identifier BUTTON_HIGHLIGHTED = Identifier.withDefaultNamespace("widget/button_highlighted");
 
-    // Left, forward and right, the same order as the menu's bound buttons.
+    // Left, forward, right.
     private final TextInput[] bounds = new TextInput[3];
 
     public GuiBeamQuarry(ContainerBeamQuarry menu, Inventory inventory, Component title) {
@@ -48,7 +48,7 @@ public class GuiBeamQuarry extends GuiTeckle<ContainerBeamQuarry> {
 
     private TextInput boundInput(int field) {
         TextInput input = new TextInput(boundText(field));
-        // The fields are drawn into the background, the text starts right at their corner.
+        // The background texture already has the fields on it.
         input.setBordered(false)
                 .setContentInsets(new TextInsets(0, 0, 0, 0))
                 .setTextAlignment(Alignment.TOP_LEFT)
@@ -58,7 +58,7 @@ public class GuiBeamQuarry extends GuiTeckle<ContainerBeamQuarry> {
                 .setMaxLength(2)
                 .setFilter(GuiBeamQuarry::isValidBound)
                 .setResponder(text -> {
-                    // An emptied field sets the smallest size.
+                    // Use the smallest size if the field is empty.
                     if (!text.equals(boundText(field)))
                         press(ContainerBeamQuarry.getBoundButton(field, text.isEmpty() ? 1 : Integer.parseInt(text)));
                 });
@@ -72,7 +72,7 @@ public class GuiBeamQuarry extends GuiTeckle<ContainerBeamQuarry> {
             default -> getMenu()::getRight;
         };
         int value = bound.getAsInt();
-        // Nothing has been received from the server yet when it's zero.
+        // Nothing received from the server yet.
         return value == 0 ? "" : String.valueOf(value);
     }
 
@@ -95,7 +95,7 @@ public class GuiBeamQuarry extends GuiTeckle<ContainerBeamQuarry> {
             if (input == null)
                 continue;
 
-            // Changing this rebuilds the input, so only do it when it differs.
+            // Changing this rebuilds the input, only do it if needed.
             if (input.isEditable() == active)
                 input.setEditable(!active);
             if (!input.isFocused() && !input.getValue().equals(boundText(field)))

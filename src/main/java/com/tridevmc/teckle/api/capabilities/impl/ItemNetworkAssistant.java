@@ -45,8 +45,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiPredicate;
 
+/**
+ * The network assistant for the teckle item worldnetwork.
+ */
 public class ItemNetworkAssistant implements IWorldNetworkAssistant<ItemStack> {
 
+    /**
+     * Check if the block has any potential connections to tubes around it.
+     *
+     * @param pos the position of the tube to check around
+     * @return a list of neighbouring networks.
+     */
     public static List<IWorldNetwork> getNeighbourNetworks(WorldNetworkTile networkTile, Level level, BlockPos pos) {
         List<IWorldNetwork> neighbourNetworks = new ArrayList<>();
 
@@ -65,6 +74,11 @@ public class ItemNetworkAssistant implements IWorldNetworkAssistant<ItemStack> {
         return neighbourNetworks;
     }
 
+    /**
+     * Get a list of potential tiles to connect to.
+     *
+     * @return a list of tiles with an item handler or network tile.
+     */
     public static List<BlockPos> getPotentialNeighbourNodes(WorldNetworkTile networkTile, boolean loadChunks) {
         List<BlockPos> neighbourNodes = new ArrayList<>();
         BlockPos pos = networkTile.getPos();
@@ -210,7 +224,7 @@ public class ItemNetworkAssistant implements IWorldNetworkAssistant<ItemStack> {
     @Override
     public void onNodeBroken(ServerLevel level, BlockPos pos) {
         try {
-            // The block's state is already gone by the time this is called, the block entity still has the old one.
+            // The block is already gone at this point, use the state from the tile instead.
             BlockEntity blockEntity = level.getBlockEntity(pos);
             if (blockEntity == null)
                 return;

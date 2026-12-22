@@ -17,8 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Keeps machine inventories outside of their block entities, so the network can still reach them while the machine's
- * chunk is unloaded.
+ * Stores inventories outside of tiles, lets networks use them when the tile isn't loaded.
  */
 public class AdvancedStackHandlerPool extends SavedData {
 
@@ -44,6 +43,14 @@ public class AdvancedStackHandlerPool extends SavedData {
         return pool;
     }
 
+    /**
+     * Get or create a pool entry and id with a size given.
+     *
+     * @param knownID     the id to search for if already known, null to generate a new entry.
+     * @param pos         the position associated with the stack handler entry.
+     * @param handlerSize the size of the stackhandler.
+     * @return the handler.
+     */
     public AdvancedStackHandlerEntry getOrCreatePoolEntry(@Nullable UUID knownID, BlockPos pos, int handlerSize) {
         AdvancedStackHandlerEntry entry = knownID == null ? null : this.get(knownID);
         if (entry == null) {
@@ -69,7 +76,7 @@ public class AdvancedStackHandlerPool extends SavedData {
     }
 
     private List<AdvancedStackHandlerEntry> entriesToSave() {
-        // Sanity check, don't save inventories if there's nothing at the position they belong to.
+        // sanity check, makes sure we don't save stuff if there's nothing at the position this handler is at.
         return registeredHandlers.values().stream()
                 .filter(e -> level == null || !level.isLoaded(e.getPos()) || level.getBlockEntity(e.getPos()) != null)
                 .toList();

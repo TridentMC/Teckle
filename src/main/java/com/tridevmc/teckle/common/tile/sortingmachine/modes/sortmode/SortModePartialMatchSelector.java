@@ -34,6 +34,9 @@ import net.neoforged.neoforge.transfer.item.ItemResource;
 
 import java.util.*;
 
+/**
+ * The partial match selector mode. Sort when any item set in the current compartment is available.
+ */
 public class SortModePartialMatchSelector extends SortMode {
 
     public int selectorPosition = 0;
@@ -144,7 +147,7 @@ public class SortModePartialMatchSelector extends SortMode {
         ResourceHandler<ItemResource> compartmentHandler = sortingMachine.getCompartmentHandlers().get(selectorPosition);
         DyeColor compartmentColour = sortingMachine.colours[selectorPosition];
 
-        // Stick with the current compartment slot if it still works, otherwise find another one that does.
+        // Choose a new compartment slot if the current one doesn't work.
         ItemStack selectedCompartmentStack = ItemStack.EMPTY;
         SlotData selectedSlotData = null;
         for (int i = -1; i < compartmentHandler.size() && selectedSlotData == null; i++) {

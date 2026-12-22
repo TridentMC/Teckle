@@ -13,7 +13,7 @@ public class TeckleLog {
     public static final boolean INDEV = !FMLEnvironment.isProduction();
     public static ServerPlayer developerPlayer;
     /**
-     * Whether debug messages show up in the developer's chat.
+     * Determines if debug messages get sent to the developer's chat.
      */
     public static boolean debugChatActive;
 

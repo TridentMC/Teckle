@@ -8,6 +8,9 @@ import net.minecraft.core.Direction;
 import javax.annotation.Nullable;
 import java.util.Objects;
 
+/**
+ * Contains information about a node on a given side of a position.
+ */
 public class NodeContainer {
     private BlockPos pos = BlockPos.ZERO;
     @Nullable

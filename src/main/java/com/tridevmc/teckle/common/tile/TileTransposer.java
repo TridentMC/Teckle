@@ -117,9 +117,9 @@ public class TileTransposer extends TileNetworkMember implements ITickingTile {
     }
 
     /**
-     * Try and push an item into the network or the world.
+     * Attempt to push to our network, by pulling from our input position.
      *
-     * @return true if successful, false otherwise.
+     * @return true if a push occurred, false otherwise.
      */
     public boolean tryPush() {
         boolean result = false;
@@ -165,7 +165,11 @@ public class TileTransposer extends TileNetworkMember implements ITickingTile {
     }
 
     /**
-     * Try and put a stack back into the buffer, drop whatever can't go back in.
+     * Try and insert any remainder into the internal buffer,
+     * if there's anything that cant fit then drop it to the world.
+     *
+     * @param remaining the current remainder.
+     * @return the result of the insertion or drop.
      */
     protected ItemStack reinsertOrDrop(ItemStack remaining) {
         if (!remaining.isEmpty()) {
@@ -181,6 +185,12 @@ public class TileTransposer extends TileNetworkMember implements ITickingTile {
         return remaining;
     }
 
+    /**
+     * Determine the data that will be sent as a traveller or dropped from the output.
+     *
+     * @param facing the output face.
+     * @return the stack to use.
+     */
     protected List<ItemStack> getExtractionData(Direction facing) {
         // Check if the buffer is empty first...
         for (int i = 0; i < getBufferData().getHandler().getSlots(); i++) {
@@ -219,6 +229,11 @@ public class TileTransposer extends TileNetworkMember implements ITickingTile {
         pullItemEntities(isPowered());
     }
 
+    /**
+     * Checks for any items in front of the input face of the block and then inserts them into the buffer.
+     *
+     * @param increaseDistance determines if an extended distance is used.
+     */
     protected void pullItemEntities(boolean increaseDistance) {
         Direction inputFace = getNetworkTile().getOutputFace().getOpposite();
         BlockPos neighbourPos = worldPosition.relative(inputFace);

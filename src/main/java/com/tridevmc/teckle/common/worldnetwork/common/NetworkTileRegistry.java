@@ -14,13 +14,16 @@ import net.neoforged.fml.InterModComms;
 import javax.annotation.Nullable;
 import java.util.stream.Stream;
 
+/**
+ * Handles all code related to the registration of Network Tiles, IMCs are forwarded here to be handled.
+ */
 public class NetworkTileRegistry {
 
     // Kept private, use delegate methods.
     private static final BiMap<Identifier, Class<? extends WorldNetworkTile>> REGISTRY = HashBiMap.create();
 
     /**
-     * Registers tiles sent by other mods, the message is a CompoundTag with an "id" and a "class".
+     * Register tiles from other mods, messages need to be a CompoundTag with an "id" and a "class".
      */
     public static void handleIMCMessages(Stream<InterModComms.IMCMessage> messages) {
         messages.forEach(NetworkTileRegistry::parseIMCMessage);

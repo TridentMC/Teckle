@@ -64,7 +64,7 @@ public class TileAlloyFurnace extends BlockEntity implements MenuProvider, ITick
 
     public int fuelBurnTime, currentFuelWorth, cookTime;
 
-    // What's currently being smelted, its ingredients have already been taken.
+    // The ingredients are already gone at this point.
     private ItemStack smelting = ItemStack.EMPTY;
 
     private final AdvancedItemStackHandler itemStackHandler = new AdvancedItemStackHandler(11)
@@ -83,7 +83,7 @@ public class TileAlloyFurnace extends BlockEntity implements MenuProvider, ITick
         if (slot == FUEL_SLOT)
             return stack.has(DataComponents.COOKING_FUEL);
 
-        // Only the furnace itself puts things in the output slot.
+        // Only the furnace can put things in the output slot.
         return slot != OUTPUT_SLOT;
     }
 
@@ -169,7 +169,7 @@ public class TileAlloyFurnace extends BlockEntity implements MenuProvider, ITick
             if (cookTime > 0)
                 cookTime--;
 
-            // Waits here if the output slot has no room.
+            // Wait for room in the output slot.
             if (cookTime <= 0 && canFitOutput(smelting)) {
                 ItemStack output = itemStackHandler.getStackInSlot(OUTPUT_SLOT);
                 itemStackHandler.setStackInSlot(OUTPUT_SLOT, smelting.copyWithCount(output.getCount() + smelting.getCount()));

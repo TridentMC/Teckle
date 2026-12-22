@@ -26,6 +26,9 @@ import net.minecraft.nbt.CompoundTag;
 
 import java.util.function.BiPredicate;
 
+/**
+ * A node used to add travellers to a network, handles initial endpoint finding, as well as finding new endpoints when one fails.
+ */
 public class WorldNetworkEntryPoint extends WorldNetworkNode {
 
     private final WorldNetworkEndpoint endpoint = new WorldNetworkEndpoint(getNetwork(), getPosition(), getCapabilityFace()) {

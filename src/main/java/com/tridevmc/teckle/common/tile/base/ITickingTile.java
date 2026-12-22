@@ -1,7 +1,7 @@
 package com.tridevmc.teckle.common.tile.base;
 
 /**
- * A block entity that ticks on the server.
+ * Used for tiles that tick on the server.
  */
 public interface ITickingTile {
     void tick();

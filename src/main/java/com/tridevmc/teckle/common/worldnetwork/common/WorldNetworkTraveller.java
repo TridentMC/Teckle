@@ -45,6 +45,9 @@ import java.util.*;
 import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 
+/**
+ * A piece of tagCompound travelling to a node in the network.
+ */
 public class WorldNetworkTraveller {
     public static final WorldNetworkTraveller NONE = new WorldNetworkTraveller(new CompoundTag());
     public static final Map<WorldNetworkEntryPoint, List<RoundRobinEntry>> roundRobinMap = new HashMap<>();
@@ -148,7 +151,7 @@ public class WorldNetworkTraveller {
 
     @Nullable
     private WorldNetworkNode getNeighbour(WorldNetworkNode node, Direction direction) {
-        // The current node may have been replaced since the traveller entered it, its neighbours can't be trusted.
+        // The current node might have been replaced, so don't trust its neighbours.
         if (node == currentNode)
             return network.getNode(node.getPosition().relative(direction), direction.getOpposite());
         return node.getNeighbour(direction);
@@ -166,7 +169,7 @@ public class WorldNetworkTraveller {
         while (!nodeQueue.isEmpty()) {
             PathNode pathNode = nodeQueue.poll();
             if (!endpoints.isEmpty() && pathNode.cost >= endpoints.get(0).cost)
-                break; // Everything left is further away.
+                break; // Everything else is further away.
 
             for (Direction direction : Direction.values()) {
                 Direction side = direction.getOpposite();
@@ -203,7 +206,7 @@ public class WorldNetworkTraveller {
         Set<WorldNetworkNode> iteratedNodes = new ReferenceOpenHashSet<>();
         PathNode furthest = null;
 
-        // The current node isn't marked as iterated, going there and back is better than nothing in a short tube.
+        // Don't mark the current node as iterated, going back and forth is better than nothing.
         nodeQueue.add(new PathNode(cameFrom, currentNode, null));
 
         while (!nodeQueue.isEmpty()) {
@@ -259,9 +262,9 @@ public class WorldNetworkTraveller {
     }
 
     /**
-     * Generate the initial path for a traveller.
+     * Attempt to generate an initial path for this item, return false if not possible.
      *
-     * @return true if the path is possible, false otherwise.
+     * @return
      */
     public boolean genInitialPath() {
         BlockPos startPos = this.entryPoint.getPosition().relative(entryPoint.getOutputFace());
@@ -391,7 +394,7 @@ public class WorldNetworkTraveller {
                         }
                     }
                 } else if (nextNode.getPosition().equals(activePath.getEnd().realNode.getPosition())) {
-                    // Wandered as far as it can go.
+                    // Got to the furthest node, try and find somewhere to go again.
                     currentNode.unregisterTraveller(this);
                     travelledDistance -= 1F;
                     previousNode = currentNode;
@@ -526,8 +529,7 @@ public class WorldNetworkTraveller {
         this.network = newNetwork;
         this.network.registerTraveller(this, false);
 
-        // TODO: Handle the entry point no longer being in the network.
-
+        //TODO: Handle purgatory.
         if (!network.isNodePresent(currentNode.getPosition())) {
             dropActions.values().forEach(action -> action.dropToWorld(WorldNetworkTraveller.this));
             this.network.unregisterTraveller(this, true, false);

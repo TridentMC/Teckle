@@ -33,6 +33,9 @@ import net.neoforged.neoforge.transfer.item.ItemResource;
 import java.util.*;
 import java.util.stream.Collectors;
 
+/**
+ * Full match sort mode without a slider, will accept only if all items in a given compartment are available.
+ */
 public class SortModeFullMatch extends SortModeFullMatchBase {
 
     public SortModeFullMatch() {

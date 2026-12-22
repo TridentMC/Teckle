@@ -41,7 +41,7 @@ public class GuiSortingMachine extends GuiTeckle<ContainerSortingMachine> {
         for (int i = 0; i < 8; i++) {
             compartmentColour(panel, i);
         }
-        // Goes over the items and the top of the colour pickers.
+        // Draw over the items and colour pickers.
         overlay(panel, (context, x, y, hovered) -> {
             int selector = getMenu().getSelectorPosition();
             if (selector != -1)

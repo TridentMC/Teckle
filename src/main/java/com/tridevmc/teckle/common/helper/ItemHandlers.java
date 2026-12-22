@@ -14,7 +14,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
- * Slot based, simulate-able access to item handlers on top of NeoForge's transactional API.
+ * Contains some helper methods for item handlers, so we can still simulate without dealing with transactions.
  */
 public final class ItemHandlers {
 
@@ -55,7 +55,7 @@ public final class ItemHandlers {
     }
 
     /**
-     * @return the part of the stack that did not fit in any slot.
+     * @return the remaining stack that didn't fit.
      */
     public static ItemStack insert(ResourceHandler<ItemResource> handler, ItemStack stack, boolean simulate) {
         if (stack.isEmpty())

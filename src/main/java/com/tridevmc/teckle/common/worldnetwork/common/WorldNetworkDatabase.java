@@ -40,6 +40,9 @@ import javax.annotation.Nullable;
 import java.util.*;
 import java.util.function.Predicate;
 
+/**
+ * Stores and serializes worldnetworks and their data.
+ */
 public class WorldNetworkDatabase extends SavedData {
 
     private static final Codec<WorldNetworkDatabase> CODEC = CompoundTag.CODEC.xmap(WorldNetworkDatabase::new, WorldNetworkDatabase::save);
@@ -62,10 +65,16 @@ public class WorldNetworkDatabase extends SavedData {
         this.savedData = savedData;
     }
 
+    /**
+     * Get the worldnetworkdatabase for the given dimension id.
+     *
+     * @param level the world to get for.
+     * @return the database retrieved.
+     */
     public static WorldNetworkDatabase getNetworkDB(ServerLevel level) {
         WorldNetworkDatabase database = level.getDataStorage().computeIfAbsent(TYPE);
         if (database.level == null) {
-            // The level has to be set first, loading networks looks up the database again.
+            // Set the level first, networks get the database again when they load.
             database.level = level;
             database.load();
         }
@@ -84,7 +93,7 @@ public class WorldNetworkDatabase extends SavedData {
     }
 
     /**
-     * Register a WorldNetwork with a WorldNetwork database, should be done when any new network is created.
+     * Register a worldnetwork with the appropriate database.
      *
      * @param network the network to register.
      */
@@ -101,11 +110,22 @@ public class WorldNetworkDatabase extends SavedData {
         return data;
     }
 
+    /**
+     * Get a worldnetwork with the given id.
+     *
+     * @return the associated worldnetwork, or a new network if one was not already present.
+     */
     public IWorldNetwork get(UUID id) {
         IWorldNetwork network = networks.get(id);
         return network != null ? network : new WorldNetwork(level, id);
     }
 
+    /**
+     * Check if a network with the given id is present in this database.
+     *
+     * @param id the network id.
+     * @return true if present, false otherwise.
+     */
     public boolean isNetworkPresent(UUID id) {
         return networks.containsKey(id);
     }
@@ -135,7 +155,7 @@ public class WorldNetworkDatabase extends SavedData {
     }
 
     private void removeStrayNetworks() {
-        // Networks with unloaded nodes are kept, there's no telling what they're connected to.
+        // Keep networks with unloaded nodes, no way to know what they're connected to.
         Predicate<IWorldNetwork> isStray = n -> n.getNodePositions().isEmpty()
                 || n.nodeStream().noneMatch(c -> !c.isLoaded() || c.hasNetworkTile());
 
@@ -146,14 +166,13 @@ public class WorldNetworkDatabase extends SavedData {
     }
 
     private CompoundTag save() {
-        // Saved data that was never used is written back as it was read.
+        // Never got loaded, save it as is.
         if (level == null)
             return savedData == null ? new CompoundTag() : savedData;
 
         CompoundTag compound = new CompoundTag();
         ListTag networkList = new ListTag();
         for (IWorldNetwork network : networks.values()) {
-            // Networks with nothing but endpoints in them are of no use to anyone.
             if (network.getNodePositions().isEmpty())
                 continue;
             networkList.add(network.save());

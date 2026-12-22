@@ -46,8 +46,8 @@ public class ContainerBeamQuarry extends TeckleMenu<TileBeamQuarry> {
     }
 
     /**
-     * @param field which bound to set, in the order left, forward, right.
-     * @return the button id that sets the bound to the value.
+     * @param field the bound to set, 0 is left, 1 is forward, 2 is right.
+     * @return the button id for the given value.
      */
     public static int getBoundButton(int field, int value) {
         return 1 + field * (MAX_BOUND + 1) + value;
@@ -89,7 +89,7 @@ public class ContainerBeamQuarry extends TeckleMenu<TileBeamQuarry> {
 
     @Override
     protected boolean moveIntoMachine(ItemStack stack) {
-        // Fills from the end, so the buffer gets items before the junk types.
+        // Fill from the end so the buffer gets items before the junk types.
         return moveItemStackTo(stack, 0, machineSlots(), true);
     }
 

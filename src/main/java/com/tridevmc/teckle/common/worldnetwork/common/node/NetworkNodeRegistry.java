@@ -10,6 +10,9 @@ import net.minecraft.resources.Identifier;
 
 import javax.annotation.Nullable;
 
+/**
+ * Handles all code related to the registration of Network Nodes.
+ */
 public class NetworkNodeRegistry {
 
     // Kept private, use delegate methods.

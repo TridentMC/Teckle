@@ -21,7 +21,7 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 /**
- * A directional block that lights up while working, used by the sorting machine and retriever.
+ * A directional block that lights up, used on the sorting machine and the retriever.
  */
 public class BlockLitMachine<T extends TileLitNetworkMember> extends BlockTeckleEntity {
 

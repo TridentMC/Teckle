@@ -18,10 +18,26 @@ package com.tridevmc.teckle.api.capabilities;
 
 import javax.annotation.Nullable;
 
+/**
+ * Holds world network assistants for different types.
+ */
 public interface IWorldNetworkAssistantHolder {
 
+    /**
+     * Get an assistant for the given type, default types are ItemStack
+     *
+     * @param type the type of assistant.
+     * @return the assistant matching the given type.
+     */
     @Nullable
     <T> IWorldNetworkAssistant<T> getAssistant(Class<T> type);
 
+    /**
+     * Add an assistant for the given type.
+     *
+     * @param type      the type to add.
+     * @param assistant the assistant for that type.
+     * @return the already existing assistant if one is present, or the given assistant if its the only one matching.
+     */
     <T> IWorldNetworkAssistant<T> addAssistant(Class<T> type, IWorldNetworkAssistant<T> assistant);
 }

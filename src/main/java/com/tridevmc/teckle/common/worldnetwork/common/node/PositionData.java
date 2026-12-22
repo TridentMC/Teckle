@@ -8,7 +8,7 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 /**
- * All of the nodes at a position, from every network.
+ * Stores all of the nodes at a position, for every network.
  */
 public class PositionData {
 

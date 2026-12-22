@@ -152,7 +152,7 @@ public class TileFabricator extends BlockEntity implements MenuProvider, ITickin
             if (remaining.isEmpty())
                 continue;
 
-            // Leftovers go back in the grid if the template wants them, otherwise they're output.
+            // Put leftovers back in the grid if the template needs them, otherwise output them.
             int slot = positioned.left() + i % width + (positioned.top() + i / width) * 3;
             if (ItemStack.isSameItemSameComponents(remaining, templates.getItem(slot)))
                 remaining = craftingGrid.insertItem(slot, remaining, false);

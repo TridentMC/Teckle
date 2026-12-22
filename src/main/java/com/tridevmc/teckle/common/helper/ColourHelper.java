@@ -7,11 +7,11 @@ import javax.annotation.Nullable;
 public class ColourHelper {
 
     /**
-     * Cycles a colour in a forward or reverse direction.
+     * Cycle a colour through possible values including null.
      *
-     * @param colour  the colour to start from, null is no colour.
-     * @param reverse determines which direction to cycle in.
-     * @return the next colour in the cycle, null is no colour.
+     * @param colour  the colour to cycle from
+     * @param reverse whether the cycle is reversed
+     * @return the cycled colour.
      */
     @Nullable
     public static DyeColor cycleColour(@Nullable DyeColor colour, boolean reverse) {

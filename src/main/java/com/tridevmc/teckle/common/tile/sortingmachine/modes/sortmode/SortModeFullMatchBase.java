@@ -78,7 +78,7 @@ public abstract class SortModeFullMatchBase extends SortMode {
     }
 
     /**
-     * @return true if any of the stacks left to satisfy can't be gathered.
+     * @return true if some of the stacks are missing, false otherwise.
      */
     protected boolean gatherRequiredStacks(TileSortingMachine sortingMachine, List<SlotData> stacksToPush) {
         AdvancedItemStackHandler buffer = sortingMachine.getBufferData().getHandler();
@@ -114,9 +114,9 @@ public abstract class SortModeFullMatchBase extends SortMode {
     }
 
     /**
-     * Picks the next stack to push out of the buffer for the current compartment.
+     * Choose the next stack in the buffer to push for the current compartment.
      *
-     * @return the slot and count to push, or null if there's nothing to push.
+     * @return the slot and amount to push, null if there's nothing to push.
      */
     protected Selection selectCompartmentSlot(TileSortingMachine sortingMachine,
                                               ResourceHandler<ItemResource> compartmentHandler,

@@ -8,7 +8,7 @@ import net.minecraft.world.level.ChunkPos;
 public abstract class TeckleMessage extends Message {
 
     /**
-     * Sends to the players that have the chunk at the position, without loading it.
+     * Send to all players watching the given position, doesn't load the chunk.
      */
     public void sendToAllWatching(ServerLevel level, BlockPos pos) {
         ChunkPos chunk = ChunkPos.containing(pos);

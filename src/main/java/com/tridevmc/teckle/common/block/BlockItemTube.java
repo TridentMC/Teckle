@@ -46,7 +46,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public class BlockItemTube extends BlockTeckleEntity {
 
     /**
-     * Set when the tube is a junction or an end, rather than a straight run.
+     * True if the tube is a junction or an end, false if it's a straight run.
      */
     public static final BooleanProperty NODE = BooleanProperty.create("node");
 
@@ -73,7 +73,7 @@ public class BlockItemTube extends BlockTeckleEntity {
     @Override
     protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
                                      Direction directionToNeighbour, BlockPos neighbourPos, BlockState neighbourState, RandomSource random) {
-        // Capabilities can only be queried on a full level.
+        // Can't check capabilities without a full level.
         return level instanceof Level fullLevel ? getConnectedState(state, fullLevel, pos) : state;
     }
 

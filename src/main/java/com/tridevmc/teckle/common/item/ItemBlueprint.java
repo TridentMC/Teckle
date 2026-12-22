@@ -18,7 +18,7 @@ public class ItemBlueprint extends Item {
         if (out.isEmpty())
             return Component.translatable("item.teckle.blueprint.empty");
 
-        // A blueprint of a blueprint would otherwise recurse through the names.
+        // Prevents a blueprint of a blueprint from recursing forever.
         Component outName = out.getItem() == this ? super.getName(out) : out.getHoverName();
         return super.getName(stack).copy().append(" (").append(outName).append(")");
     }

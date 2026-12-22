@@ -103,7 +103,7 @@ public class TileItemTube extends TileNetworkMember {
         if (networkTile != null)
             networkTile.setColour(colour);
         if (previous != colour && level != null && level.isClientSide()) {
-            // The colour is part of the tube's model, redraw it.
+            // The colour is part of the model, so it needs to be redrawn.
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_IMMEDIATE);
         }
     }

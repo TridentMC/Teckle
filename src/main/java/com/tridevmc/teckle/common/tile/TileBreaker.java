@@ -46,7 +46,10 @@ public class TileBreaker extends TileTransposer {
     }
 
     /**
-     * The breaker gets its items by breaking the block behind it, rather than from an inventory.
+     * Determine the data that will be sent as a traveller or dropped from the output.
+     *
+     * @param facing the output face.
+     * @return the stack to use.
      */
     @Override
     protected List<ItemStack> getExtractionData(Direction facing) {

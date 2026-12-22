@@ -27,20 +27,39 @@ import javax.annotation.Nullable;
 import java.util.Map;
 import java.util.function.BiPredicate;
 
+/**
+ * Primarily used to allow mods to interact with worldnetworks.
+ * Whether that be hooks for node registration and detection or adding travellers to networks.
+ *
+ * @param <T>
+ */
 public interface IWorldNetworkAssistant<T> {
 
     /**
-     * Called when a node is placed in the world, joins it to any neighbouring networks.
+     * To be called on the placement of a node that is used in a worldnetwork.
+     * Handles registration in the appropriate network.
+     *
+     * @param level the world the node is in.
+     * @param pos   the in world position of the node.
      */
     void onNodePlaced(ServerLevel level, BlockPos pos);
 
     /**
-     * Called when a neighbouring block of a node changes.
+     * To be called when the neighbour of a node changes.
+     * Handles (de)registration in the appropriate network.
+     *
+     * @param level        the world the node is in.
+     * @param pos          the in world position of the node.
+     * @param neighbourPos the position of the change.
      */
     void onNodeNeighbourChange(ServerLevel level, BlockPos pos, BlockPos neighbourPos);
 
     /**
-     * Called before a node is removed from the world.
+     * To be called when a node is destroyed.
+     * De-registers the node and performs network validations if needed.
+     *
+     * @param level the world the node is in.
+     * @param pos   the in world position of the node.
      */
     void onNodeBroken(ServerLevel level, BlockPos pos);
 
@@ -49,9 +68,14 @@ public interface IWorldNetworkAssistant<T> {
     }
 
     /**
-     * Sends data into the network.
+     * Inserts the given data into the appropriate network.
      *
-     * @return anything that couldn't be inserted.
+     * @param entryPoint            the entry point node this data is coming from.
+     * @param insertInto            the position we're trying to insert into.
+     * @param insertData            the data we're inserting.
+     * @param networksInsertionOnly
+     * @param simulate
+     * @return the remaining data that was not inserted.
      */
     T insertData(@Nullable WorldNetworkEntryPoint entryPoint, BlockPos insertInto, T insertData, Map<String, Tag> additionalData, BiPredicate<WorldNetworkNode, Direction> endpointPredicate, boolean networksInsertionOnly, boolean simulate);
 }

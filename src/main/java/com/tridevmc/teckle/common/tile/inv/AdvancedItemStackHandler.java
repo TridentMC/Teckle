@@ -37,6 +37,12 @@ public class AdvancedItemStackHandler extends ItemStacksResourceHandler {
         super(size);
     }
 
+    /**
+     * Resets this handler to default settings, also clears all stacks.
+     *
+     * @param size the new size.
+     * @return this handler.
+     */
     public AdvancedItemStackHandler reset(int size) {
         this.setStacks(NonNullList.withSize(size, ItemStack.EMPTY));
         this.changeListener = slot -> {/*NOOP*/};
@@ -81,7 +87,7 @@ public class AdvancedItemStackHandler extends ItemStacksResourceHandler {
     }
 
     /**
-     * The live stack in the slot, call {@link #setStackInSlot} after changing it.
+     * Get the actual stack in the slot and not a copy, call setStackInSlot if you change it.
      */
     public ItemStack getStackInSlot(int slot) {
         return this.stacks.get(slot);
@@ -112,7 +118,9 @@ public class AdvancedItemStackHandler extends ItemStacksResourceHandler {
     }
 
     /**
-     * Inserts the whole stack, spread over as many slots as needed, or nothing.
+     * Attempt to insert all of the items provided and no less, if it's unable to fit everything the original stack will be returned.
+     * <p>
+     * Parameters are the same as normal insertItem.
      */
     public ItemStack insertItem(ItemStack stack, boolean simulate) {
         ItemStack remaining = ItemHandlers.insert(this, stack, true);

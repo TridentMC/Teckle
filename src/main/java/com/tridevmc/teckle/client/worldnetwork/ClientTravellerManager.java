@@ -41,7 +41,7 @@ public class ClientTravellerManager {
 
     private static final List<UUID> travellersToRemove = new ArrayList<>();
     private static final HashMap<UUID, DummyNetworkTraveller> travellers = new HashMap<>();
-    // Reroutes wait for the next tick, when travellers have been drawn exactly as far as they've travelled.
+    // Handled on the next tick, travellers jump around if they're rerouted between ticks.
     private static final HashMap<UUID, Runnable> pendingReroutes = new HashMap<>();
 
     @SubscribeEvent
@@ -97,11 +97,11 @@ public class ClientTravellerManager {
     }
 
     /**
-     * Adds a traveller received from the server.
+     * Add a traveller received from the server.
      *
      * @param data              the traveller data.
-     * @param path              the path the traveller is following.
-     * @param current           where the traveller currently is if the server didn't say where it came from, else null.
+     * @param path              the path of the traveller.
+     * @param current           the current position of the traveller, null to use the start of the path.
      * @param travelledDistance how far the traveller is between nodes.
      */
     public static void register(CompoundTag data, WorldNetworkPath path, @Nullable BlockPos current, float travelledDistance) {
@@ -124,7 +124,7 @@ public class ClientTravellerManager {
     }
 
     /**
-     * The server's position can be a tick ahead or behind, so this carries on from where the traveller was drawn.
+     * Continue from where the traveller was drawn, the server can be a tick ahead or behind.
      */
     private static void reroute(DummyNetworkTraveller traveller) {
         DummyNetworkTraveller old = travellers.get(traveller.getId());

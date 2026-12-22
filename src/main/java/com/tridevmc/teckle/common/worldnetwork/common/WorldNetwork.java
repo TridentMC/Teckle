@@ -57,7 +57,7 @@ public class WorldNetwork implements IWorldNetwork {
     }
 
     /**
-     * Recreates a network saved by {@link #save()}, travellers are loaded on the first update.
+     * Load a saved network, travellers get loaded on the first update.
      */
     static WorldNetwork load(ServerLevel level, CompoundTag compound) {
         WorldNetwork network = new WorldNetwork(level);
@@ -106,6 +106,9 @@ public class WorldNetwork implements IWorldNetwork {
                 && container.getNode().getNetworkTile().listenToNetworkChange();
     }
 
+    /**
+     * Validates all of the node positions marked as a listener are valid.
+     */
     private void checkListeners() {
         listenerNodePositions.removeIf(pos -> !networkNodes.containsKey(pos)
                 || networkNodes.get(pos).getNodeContainers(getNetworkID()).stream().noneMatch(WorldNetwork::isListener));
@@ -150,9 +153,7 @@ public class WorldNetwork implements IWorldNetwork {
     }
 
     /**
-     * @param primary   the primary face to compare, returns true if this is null.
-     * @param compareTo the secondary face to compare.
-     * @return true if the faces match.
+     * Compares a face with another, used for unregistering nodes, will default to true if primary is null.
      */
     public boolean faceMatches(@Nullable Direction primary, @Nullable Direction compareTo) {
         return primary == null || primary == compareTo;
@@ -271,7 +272,7 @@ public class WorldNetwork implements IWorldNetwork {
     }
 
     /**
-     * Nodes that are in unloaded chunks are saved against their old network id, remember where they went.
+     * Unloaded nodes are still saved with their old network id, keep track of where they went.
      */
     private void remapNode(NodeContainer container, IWorldNetwork to) {
         WorldNetworkDatabase networkDB = WorldNetworkDatabase.getNetworkDB(level);
@@ -282,7 +283,7 @@ public class WorldNetwork implements IWorldNetwork {
             networkDB.getRemappedNodes().put(key, to.getNetworkID());
             TeckleLog.debug("Marking node as remapped " + container.getPos());
         } else {
-            // Loaded nodes save their own network id, so their chunk needs saving.
+            // The network id is saved on the tile, make sure its chunk gets saved.
             level.blockEntityChanged(container.getPos());
         }
     }
@@ -376,7 +377,7 @@ public class WorldNetwork implements IWorldNetwork {
             loadTravellers = null;
         }
 
-        // Updating travellers can add and remove travellers, so work from a copy.
+        // Use a copy, updating can add or remove travellers.
         List.copyOf(travellers.values()).forEach(WorldNetworkTraveller::update);
 
         removeUnregisteredTravellers();
@@ -426,7 +427,7 @@ public class WorldNetwork implements IWorldNetwork {
         }
         compound.put("nodes", nodes);
 
-        // Travellers that haven't been loaded yet are saved as they were.
+        // Travellers aren't loaded yet, save them as is.
         ListTag travellerList = new ListTag();
         if (loadTravellers != null) {
             travellerList.addAll(unloadedTravellers);

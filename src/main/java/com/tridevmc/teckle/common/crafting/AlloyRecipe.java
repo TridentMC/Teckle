@@ -33,7 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A shapeless recipe for the alloy furnace, every occupied input slot has to satisfy one of the ingredients.
+ * Shapeless recipe that considers item stack size.
  */
 public class AlloyRecipe implements Recipe<AlloyInput> {
 
@@ -56,7 +56,7 @@ public class AlloyRecipe implements Recipe<AlloyInput> {
     }
 
     /**
-     * @return how much to take from each of the given slots, or null if the recipe doesn't match.
+     * @return the amount to take from each slot, null if the recipe doesn't match.
      */
     @Nullable
     public int[] getConsumption(AlloyInput input) {
@@ -90,7 +90,7 @@ public class AlloyRecipe implements Recipe<AlloyInput> {
 
     @Override
     public boolean isSpecial() {
-        // Keeps it out of the recipe book.
+        // Hide it from the recipe book.
         return true;
     }
 

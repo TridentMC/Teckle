@@ -5,6 +5,9 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 
+/**
+ * A wrapper for items in handlers, reduces the need for use of tuples in a lot of places.
+ */
 public class SlotData {
 
     public final ResourceHandler<ItemResource> itemHandler;

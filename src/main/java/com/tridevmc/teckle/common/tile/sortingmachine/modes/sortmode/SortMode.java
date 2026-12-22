@@ -69,17 +69,28 @@ public abstract class SortMode {
     public abstract boolean pulse(TileSortingMachine sortingMachine, PullMode mode);
 
     /**
-     * Verify that the given traveller is allowed to enter this sorting machine.
+     * Check if the traveller can enter the machine.
      *
-     * @param sortingMachine the sorting machine that the traveller wants to enter.
-     * @param traveller      the traveller.
-     * @param from           the side attempting to enter from.
-     * @return true if traveller can enter, false otherwise.
+     * @param sortingMachine one of the sorting machine network tiles.
+     * @param traveller      the traveller to check.
+     * @param from           the face the traveller is from.
+     * @return true if the traveller can be accepted and false otherwise.
      */
     public abstract boolean canAcceptTraveller(NetworkTileSortingMachineBase sortingMachine, WorldNetworkTraveller traveller, Direction from);
 
+    /**
+     * Get the position of the selector, if no selector is used in this mode return 0.
+     *
+     * @param sortingMachine the sorting machine.
+     * @return the selector position, a value between 0 and 8 (inclusive)
+     */
     public abstract int selectorPosition(TileSortingMachine sortingMachine);
 
+    /**
+     * Called once a tick (20x/second)
+     *
+     * @param sortingMachine the sorting machine.
+     */
     public abstract void onTick(TileSortingMachine sortingMachine);
 
     public String getTranslationKey() {
@@ -87,19 +98,19 @@ public abstract class SortMode {
     }
 
     /**
-     * Accept a traveller into the sort mode.
+     * Accept the given traveller if the machine is set to inline mode.
      *
-     * @param sortingMachine the sorting machine accepting the traveller.
-     * @param traveller      the traveller being accepted.
-     * @param from           the side it entered from.
-     * @return null if unable to accept, otherwise any remaining items, empty if none are left over.
+     * @param sortingMachine one of the sorting machine network tiles.
+     * @param traveller      the traveller to accept.
+     * @param from           the side the traveller is to be injected into.
+     * @return the remaining traveller stack.
      */
     public abstract ItemStack acceptTraveller(NetworkTileSortingMachineBase sortingMachine,
                                               WorldNetworkTraveller traveller,
                                               Direction from);
 
     /**
-     * @return the first compartment with anything in it starting from the given one and wrapping around, 0 if they're all empty.
+     * Get the next compartment with items in it, starts at the given one and wraps around. Returns 0 if they're all empty.
      */
     protected static int nextCompartment(List<ResourceHandler<ItemResource>> compartments, int start) {
         for (int i = 0; i < compartments.size(); i++) {
@@ -120,12 +131,19 @@ public abstract class SortMode {
     }
 
     public void save(CompoundTag tag, HolderLookup.Provider registries) {
-        // Most modes don't have anything to save.
     }
 
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
     }
 
+    /**
+     * Handles a traveller and it's itemstack when a default route is present.
+     *
+     * @param sortingMachine one of the sorting machine network tiles.
+     * @param traveller      the traveller to accept.
+     * @param travellerStack the stack associated with the traveller.
+     * @return the remaining stack.
+     */
     protected ItemStack defaultRouteStack(NetworkTileSortingMachineBase sortingMachine,
                                           WorldNetworkTraveller traveller,
                                           ItemStack travellerStack) {

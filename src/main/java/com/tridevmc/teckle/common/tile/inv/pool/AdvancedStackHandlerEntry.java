@@ -10,6 +10,10 @@ import net.minecraft.world.item.ItemStack;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * Entry in the advancedhandler pool, used for serialization and deserialization. Stores the handler, the id,
+ * and the position in the world (if applicable)
+ */
 public class AdvancedStackHandlerEntry {
 
     public static final Codec<AdvancedStackHandlerEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(

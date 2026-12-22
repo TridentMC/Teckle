@@ -24,6 +24,9 @@ import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * Default impl of IWorldNetworkAssistantHolder.
+ */
 public class WorldNetworkAssistantHolder implements IWorldNetworkAssistantHolder {
 
     public static final WorldNetworkAssistantHolder INSTANCE = new WorldNetworkAssistantHolder();

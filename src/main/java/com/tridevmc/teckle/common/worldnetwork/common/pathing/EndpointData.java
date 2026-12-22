@@ -21,6 +21,9 @@ import net.minecraft.core.Direction;
 
 import java.util.Objects;
 
+/**
+ * Stores an endpoint position as well as the side that endpoint is being injected to.
+ */
 public class EndpointData {
     public Direction side;
     public BlockPos pos;

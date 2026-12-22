@@ -23,6 +23,5 @@ ext {
 
 if (!ext.early) {
     repositories {
-        // Intentionally empty - no external dependencies yet
     }
 }

@@ -115,7 +115,7 @@ public class TileRetriever extends TileLitNetworkMember implements MenuProvider 
     }
 
     public void onPulse() {
-        // Both halves need to have joined a network before there's anything to retrieve.
+        // Both sides need a node before we can retrieve anything.
         if (getOutputTile().getNode() != null && getInputTile().getNode() != null)
             getOutputTile().onPulse();
     }

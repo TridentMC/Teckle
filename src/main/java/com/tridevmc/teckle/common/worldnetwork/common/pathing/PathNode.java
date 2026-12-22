@@ -19,6 +19,9 @@ package com.tridevmc.teckle.common.worldnetwork.common.pathing;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
 import net.minecraft.core.Direction;
 
+/**
+ * Used to store tagCompound about the usefulness of a node for making a path.
+ */
 public class PathNode {
     public int cost;
     public PathNode from;

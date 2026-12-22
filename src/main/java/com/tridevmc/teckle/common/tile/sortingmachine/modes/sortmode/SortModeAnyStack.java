@@ -45,14 +45,14 @@ public class SortModeAnyStack extends SortMode {
     }
 
     /**
-     * @return how many items to try and push from a slot that matches the compartment stack.
+     * @return the amount to push if the stack matches a compartment.
      */
     protected int getMatchQuantity(ItemStack compartmentStack) {
         return compartmentStack.getCount();
     }
 
     /**
-     * @return how many items to try and push from a slot sent down the default route.
+     * @return the amount to push if the stack uses the default route.
      */
     protected int getDefaultQuantity(ItemStack sourceStack) {
         return sourceStack.getCount();

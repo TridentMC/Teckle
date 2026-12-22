@@ -5,7 +5,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 
 /**
- * Behaves the same as a transposer on the network, registered separately so it's saved as a breaker.
+ * Same as the transposer, just registered separately so it gets saved as a breaker.
  */
 public class NetworkTileBreaker extends NetworkTileTransposer {
 

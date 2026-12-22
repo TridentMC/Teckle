@@ -43,7 +43,7 @@ public class BlockBeamQuarry extends BlockTeckleEntity {
 
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        // The client draws the border of the quarry while ticking.
+        // Client needs to tick to show the border for the quarry area.
         return BlockTeckleEntity::tick;
     }
 

@@ -44,7 +44,7 @@ import java.util.*;
 
 public abstract class TileNetworkMember extends BlockEntity {
 
-    // The beam quarry has the most, with three.
+    // The quarry has 3, nothing has more than that.
     private static final int MAX_NETWORK_TILES = 3;
 
     private final Map<Integer, UUID> savedNetworks = new HashMap<>();
@@ -55,14 +55,14 @@ public abstract class TileNetworkMember extends BlockEntity {
     }
 
     /**
-     * @return all of the network tiles for this block entity, in the order their networks are saved in.
+     * Get all of the network tiles on this tile, the order can't change because it's used for saving.
      */
     protected abstract List<WorldNetworkTile> getNetworkTiles();
 
     /**
-     * Takes over a network tile that was loaded along with its network.
+     * Use a network tile that was loaded with its network.
      *
-     * @return true if the tile belongs to this block entity.
+     * @return true if the network tile belongs to this tile, false otherwise.
      */
     protected abstract boolean adoptNetworkTile(WorldNetworkTile tile);
 
@@ -125,7 +125,7 @@ public abstract class TileNetworkMember extends BlockEntity {
     }
 
     /**
-     * Gets an inventory from the level's pool, clients just get a throwaway one.
+     * Get an inventory from the pool, clients just get a temporary one.
      */
     protected AdvancedStackHandlerEntry getPoolEntry(@Nullable UUID id, int size) {
         if (level instanceof ServerLevel serverLevel)

@@ -44,7 +44,7 @@ public abstract class GuiTeckle<M extends TeckleMenu<?>> extends ComposedUIConta
             root.layout().fillMax().contentAlignment(Alignment.CENTER);
             root.e(new Stack(), panel -> {
                 panel.layout().fixedSize(WIDTH, panelHeight);
-                // The background has to be hit testable, so clicking it with an item doesn't drop the item.
+                // Clicking the background drops the held item if this isn't clickable.
                 widget(panel, 0, 0, WIDTH, panelHeight, new TeckleWidget((context, x, y, hovered) ->
                         blit(x, y, 0, 0, WIDTH, panelHeight), true));
                 composeUnderSlots(panel);
@@ -52,7 +52,7 @@ public abstract class GuiTeckle<M extends TeckleMenu<?>> extends ComposedUIConta
                     if (!slot.isActive())
                         continue;
 
-                    // Compound moves slots far off screen, vanilla's position is relative to that.
+                    // Compound moves slots off screen, undo that so vanilla knows where they are.
                     int slotX = slot.x - 1;
                     int slotY = slot.y - Integer.MIN_VALUE - 1;
                     panel.e(new TeckleSlot(slot), element -> element.layout().margin(slotX, slotY, 0, 0));

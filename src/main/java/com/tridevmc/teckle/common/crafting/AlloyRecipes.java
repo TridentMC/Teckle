@@ -31,7 +31,7 @@ public final class AlloyRecipes {
     }
 
     /**
-     * Finds what an alloy furnace can make from the given input, alloying recipes take priority over furnace recipes.
+     * Find a recipe for the given input, alloy recipes take priority over furnace recipes.
      */
     public static Optional<Match> find(ServerLevel level, AlloyInput input) {
         if (input.isEmpty())

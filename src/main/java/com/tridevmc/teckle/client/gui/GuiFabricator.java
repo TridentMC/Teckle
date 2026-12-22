@@ -25,7 +25,7 @@ import net.minecraft.world.item.ItemStack;
 
 public class GuiFabricator extends GuiTeckle<ContainerFabricator> {
 
-    // Draws the background over the template items, to make them look faded.
+    // Drawn over the template items to make them look faded.
     private static final int FADE = 0x55FFFFFF;
 
     public GuiFabricator(ContainerFabricator menu, Inventory inventory, Component title) {

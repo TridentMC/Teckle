@@ -22,7 +22,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
 /**
- * Stands in for the end of a path on the client.
+ * Used for the end of a path on the client.
  */
 public class DummyWorldNetworkEndpoint extends WorldNetworkEndpoint {
     public DummyWorldNetworkEndpoint(IWorldNetwork network, BlockPos position) {

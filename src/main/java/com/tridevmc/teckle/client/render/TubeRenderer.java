@@ -68,7 +68,7 @@ public class TubeRenderer implements BlockEntityRenderer<TileItemTube, TubeRende
     }
 
     private Vec3 getOffset(DummyNetworkTraveller traveller, float partialTicks) {
-        // The direction has to use the smoothed distance too, or travellers turn before they're drawn reaching the middle.
+        // Use the smoothed distance for the direction too, otherwise travellers turn before they hit the middle.
         float distance = traveller.travelledDistance - (1F / 10F) * (1F - partialTicks);
         Direction facing = distance < 0.5F
                 ? WorldNetworkTraveller.getFacingFromVector(traveller.currentNode.getPosition().subtract(traveller.previousNode.getPosition()))

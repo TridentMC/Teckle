@@ -11,7 +11,7 @@ import javax.annotation.Nonnull;
 import java.util.List;
 
 /**
- * A piece of a machine's GUI that draws itself with whatever it's given.
+ * Used to draw parts of machine guis.
  */
 public class TeckleWidget extends PrimitiveElement {
 
@@ -19,7 +19,7 @@ public class TeckleWidget extends PrimitiveElement {
     private final boolean clickable;
 
     /**
-     * @param clickable false for decoration, so clicks and hovers pass through to the slots underneath.
+     * @param clickable if false, clicks and hovers go to the slots underneath instead.
      */
     public TeckleWidget(Painter painter, boolean clickable) {
         this.painter = painter;

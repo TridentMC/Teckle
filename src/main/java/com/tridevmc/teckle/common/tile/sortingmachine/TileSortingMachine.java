@@ -214,7 +214,10 @@ public class TileSortingMachine extends TileLitNetworkMember implements MenuProv
     }
 
     /**
-     * Gets the current items to iterate over when trying to push, gives priority to the buffer unless it's skipped.
+     * Get a list of stacks that can be sorted from the source.
+     *
+     * @param skipBuffer skip checking the buffer data
+     * @return the list of all itemstacks available for sorting.
      */
     public List<SlotData> getStacksToPush(boolean skipBuffer) {
         List<SlotData> stacks = new ArrayList<>();

@@ -211,7 +211,7 @@ public class TeckleObjects {
 
     private static <M extends TeckleMenu<T>, T extends BlockEntity> DeferredHolder<MenuType<?>, MenuType<M>> registerMenu(
             String name, Class<T> tileType, MenuFactory<M, T> factory) {
-        // The block entity is looked up on the client from the position sent when the menu opens.
+        // The position of the tile gets sent to the client when the menu opens.
         return MENUS.register(name, () -> IMenuTypeExtension.create((containerId, inventory, data) ->
                 factory.create(containerId, inventory, tileType.cast(inventory.player.level().getBlockEntity(data.readBlockPos())))));
     }

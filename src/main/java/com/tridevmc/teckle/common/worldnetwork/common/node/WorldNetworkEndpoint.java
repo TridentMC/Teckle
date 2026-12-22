@@ -28,11 +28,11 @@ public abstract class WorldNetworkEndpoint extends WorldNetworkNode {
     }
 
     /**
-     * Inject a traveller into an endpoint. It becomes the responsibility of the endpoint to remove the traveller
-     * from the network.
+     * Inject the traveller into the endpoint.
      *
-     * @param traveller the traveller being injected.
-     * @return true if the traveller was successfully injected, false otherwise.
+     * @param traveller
+     * @param from
+     * @return if injection was successful, and no product is remaining.
      */
     public abstract boolean inject(WorldNetworkTraveller traveller, Direction from);
 }

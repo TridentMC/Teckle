@@ -11,7 +11,7 @@ import net.minecraft.world.item.component.ItemContainerContents;
 import java.util.Optional;
 
 /**
- * The template stored on a blueprint. The result is stored with it as clients don't know about recipes.
+ * Stores the template of a blueprint, the result is included because clients don't know about recipes.
  */
 public record BlueprintData(ItemContainerContents ingredients, Optional<ItemStackTemplate> result) {
 

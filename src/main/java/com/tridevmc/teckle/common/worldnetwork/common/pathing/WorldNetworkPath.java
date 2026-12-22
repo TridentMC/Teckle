@@ -26,11 +26,21 @@ import net.minecraft.network.FriendlyByteBuf;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * More or less a wrapper for a list that makes code easier to understand.
+ */
 public class WorldNetworkPath {
 
     private final List<PathNode> path = new ArrayList<>();
     private int index = -1;
 
+    /**
+     * Create a path through the following nodes for the given traveller.
+     * Assumes the given end node can be reached.
+     *
+     * @param endNode   the end position.
+     * @return a network path to the destination.
+     */
     public static WorldNetworkPath createPath(EndpointData endNode) {
         WorldNetworkPath path = new WorldNetworkPath();
 
@@ -85,7 +95,9 @@ public class WorldNetworkPath {
     }
 
     /**
-     * @return the positions of all nodes in the path.
+     * Get all positions in the path, used for data sync.
+     *
+     * @return the data sorted from beginning to end.
      */
     public List<BlockPos> pathPositions() {
         List<BlockPos> out = new ArrayList<>();
@@ -96,7 +108,9 @@ public class WorldNetworkPath {
     }
 
     /**
-     * @return the next node in the path, moving along the path. NONE if the end of the path has been reached.
+     * Move to the increment path node.
+     *
+     * @return the increment node.
      */
     public WorldNetworkNode next() {
         index++;
@@ -109,7 +123,9 @@ public class WorldNetworkPath {
     }
 
     /**
-     * @return the previous node in the path, moving backwards along the path.
+     * Move to the previous path node.
+     *
+     * @return the previous node.
      */
     public WorldNetworkNode prev() {
         index--;

@@ -11,7 +11,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * A slot without a background of its own, the machine textures already have the slots drawn on them.
+ * A slot with no background, the machine textures already have slots drawn on them.
  */
 class TeckleSlot extends InventorySlot {
 

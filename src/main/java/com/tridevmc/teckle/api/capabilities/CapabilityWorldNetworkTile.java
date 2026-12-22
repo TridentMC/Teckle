@@ -29,6 +29,13 @@ public class CapabilityWorldNetworkTile {
     public static final BlockCapability<WorldNetworkTile, Direction> NETWORK_TILE_CAPABILITY = BlockCapability.createSided(
             Identifier.fromNamespaceAndPath("teckle", "network_tile"), WorldNetworkTile.class);
 
+    /**
+     * Checks if the tile in the specified world at the specified position has a network tile cap.
+     *
+     * @param level the world to check in.
+     * @param pos   the position of the tile.
+     * @return true if present, false otherwise.
+     */
     public static boolean isPositionNetworkTile(Level level, BlockPos pos, @Nullable Direction face) {
         return getNetworkTileAtPosition(level, pos, face) != null;
     }

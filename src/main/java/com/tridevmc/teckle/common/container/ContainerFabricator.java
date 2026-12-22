@@ -37,7 +37,7 @@ public class ContainerFabricator extends TeckleMenu<TileFabricator> {
     public ContainerFabricator(int containerId, Inventory inventory, TileFabricator tile) {
         super(TeckleObjects.menuFabricator.get(), containerId, inventory, tile);
 
-        // The crafting grid, items can only be taken out of it.
+        // slots for the grid, items can only be taken out.
         for (int i = 0; i < 3; ++i) {
             for (int j = 0; j < 3; ++j) {
                 addSlot(new net.neoforged.neoforge.transfer.item.ResourceHandlerSlot(tile.getCraftingGrid(), tile.getCraftingGrid()::set,
@@ -58,7 +58,7 @@ public class ContainerFabricator extends TeckleMenu<TileFabricator> {
 
         addPlayerSlots(inventory, 84);
 
-        // Hidden slots that sync the template and its result to the client.
+        // Hidden slots, used to sync the template to the client.
         this.firstTemplateSlot = slots.size();
         for (int i = 0; i < GRID_SLOTS; i++) {
             addSlot(hiddenSlot(tile.getTemplates(), i));
@@ -85,7 +85,7 @@ public class ContainerFabricator extends TeckleMenu<TileFabricator> {
 
     @Override
     public void clicked(int slotIndex, int buttonNum, ContainerInput containerInput, Player player) {
-        // Left clicking an empty slot of the grid sets the template to whatever's held.
+        // Set the template if an empty slot in the grid was left clicked.
         boolean leftClick = buttonNum == 0
                 && (containerInput == ContainerInput.PICKUP || containerInput == ContainerInput.QUICK_MOVE);
         if (leftClick && slotIndex >= 0 && slotIndex < GRID_SLOTS && !slots.get(slotIndex).hasItem()) {
@@ -106,7 +106,7 @@ public class ContainerFabricator extends TeckleMenu<TileFabricator> {
 
     @Override
     protected boolean moveIntoMachine(ItemStack stack) {
-        // Only tops up what's already in the grid, nothing can be placed there.
+        // Only add to stacks that are already in the grid.
         return moveItemStackTo(stack, 0, GRID_SLOTS, false);
     }
 
