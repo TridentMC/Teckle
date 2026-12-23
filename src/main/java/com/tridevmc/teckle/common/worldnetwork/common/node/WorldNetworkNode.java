@@ -19,6 +19,7 @@ package com.tridevmc.teckle.common.worldnetwork.common.node;
 import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.api.capabilities.CapabilityWorldNetworkTile;
 import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
+import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkDatabase;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -119,10 +120,17 @@ public class WorldNetworkNode {
 
     public void registerTraveller(WorldNetworkTraveller traveller) {
         travellers.put(traveller.getId(), traveller);
+        markChanged();
     }
 
     public void unregisterTraveller(WorldNetworkTraveller traveller) {
         travellers.remove(traveller.getId());
+        markChanged();
+    }
+
+    private void markChanged() {
+        if (network != null)
+            WorldNetworkDatabase.getNetworkDB(network.getLevel()).markChanged(position);
     }
 
     @Nullable

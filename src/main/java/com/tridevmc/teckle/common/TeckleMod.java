@@ -75,6 +75,7 @@ public class TeckleMod {
         modBus.addListener((RegisterTicketControllersEvent e) -> e.register(TileBeamQuarry.TICKETS));
 
         NeoForge.EVENT_BUS.register(WorldNetworkDatabase.class);
+        NeoForge.EVENT_BUS.register(TeckleDataStorage.class);
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> CommandWorldNetworkStats.register(e.getDispatcher()));
         NeoForge.EVENT_BUS.addListener(this::onServerStarted);
         NeoForge.EVENT_BUS.addListener(this::onPlayerConnect);

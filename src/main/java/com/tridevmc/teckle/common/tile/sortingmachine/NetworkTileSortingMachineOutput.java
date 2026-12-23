@@ -136,7 +136,7 @@ public class NetworkTileSortingMachineOutput extends NetworkTileSortingMachineBa
         tag.put("sortmode", sortModeData);
 
         ListTag returnedTravellerList = new ListTag();
-        this.returnedTravellers.forEach(traveller -> returnedTravellerList.add(traveller.data));
+        this.returnedTravellers.forEach(traveller -> returnedTravellerList.add(traveller.data.copy()));
         tag.put("returnedTravellers", returnedTravellerList);
         return tag;
     }

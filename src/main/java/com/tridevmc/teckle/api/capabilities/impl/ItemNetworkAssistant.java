@@ -24,7 +24,9 @@ import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.helper.ItemHandlers;
 import com.tridevmc.teckle.common.worldnetwork.common.DropActions;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetwork;
+import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkDatabase;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
+import com.tridevmc.teckle.common.worldnetwork.common.node.NodeContainer;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
 import com.tridevmc.teckle.common.worldnetwork.item.ItemNetworkEndpoint;
@@ -33,7 +35,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.transfer.ResourceHandler;
@@ -56,19 +57,18 @@ public class ItemNetworkAssistant implements IWorldNetworkAssistant<ItemStack> {
      * @param pos the position of the tube to check around
      * @return a list of neighbouring networks.
      */
-    public static List<IWorldNetwork> getNeighbourNetworks(WorldNetworkTile networkTile, Level level, BlockPos pos) {
+    public static List<IWorldNetwork> getNeighbourNetworks(WorldNetworkTile networkTile, ServerLevel level, BlockPos pos) {
+        WorldNetworkDatabase networkDB = WorldNetworkDatabase.getNetworkDB(level);
         List<IWorldNetwork> neighbourNetworks = new ArrayList<>();
 
         for (Direction facing : Direction.values()) {
             if (!networkTile.canConnectTo(facing))
                 continue;
 
-            WorldNetworkTile neighbourNetworkTile = CapabilityWorldNetworkTile.getNetworkTileAtPosition(level, pos.relative(facing), facing.getOpposite());
-            if (neighbourNetworkTile == null || neighbourNetworkTile.getNode() == null || neighbourNetworkTile.getNode().getNetwork() == null)
-                continue;
-
-            if (!neighbourNetworks.contains(neighbourNetworkTile.getNode().getNetwork()))
-                neighbourNetworks.add(neighbourNetworkTile.getNode().getNetwork());
+            for (NodeContainer container : networkDB.getNodeContainers(pos.relative(facing))) {
+                if (container.getNetworkTile() != null && container.getNode().canConnectTo(facing.getOpposite()) && !neighbourNetworks.contains(container.getNetwork()))
+                    neighbourNetworks.add(container.getNetwork());
+            }
         }
 
         return neighbourNetworks;
@@ -139,7 +139,7 @@ public class ItemNetworkAssistant implements IWorldNetworkAssistant<ItemStack> {
 
                     WorldNetworkTile neighbourNetworkTile = CapabilityWorldNetworkTile.getNetworkTileAtPosition(level, neighbourPos, capabilityFace);
                     if (neighbourNetworkTile != null) {
-                        if (!network.isNodePresent(neighbourPos)) {
+                        if (neighbourNetworkTile.canConnectTo(capabilityFace) && !network.isNodePresent(neighbourPos)) {
                             network.registerNode(neighbourNetworkTile.createNode(network, neighbourPos));
                             neighbourNetworkTile.setNode(network.getNode(neighbourPos, capabilityFace));
                         }
@@ -224,24 +224,9 @@ public class ItemNetworkAssistant implements IWorldNetworkAssistant<ItemStack> {
     @Override
     public void onNodeBroken(ServerLevel level, BlockPos pos) {
         try {
-            // The block is already gone at this point, use the state from the tile instead.
-            BlockEntity blockEntity = level.getBlockEntity(pos);
-            if (blockEntity == null)
-                return;
-
-            // Check all faces including null to ensure that all nodes are removed properly.
-            for (int i = -1; i < Direction.values().length; i++) {
-                Direction facing = i > -1 ? Direction.values()[i] : null;
-                WorldNetworkTile thisNetworkTile = level.getCapability(CapabilityWorldNetworkTile.NETWORK_TILE_CAPABILITY,
-                        pos, blockEntity.getBlockState(), blockEntity, facing);
-                if (thisNetworkTile != null && thisNetworkTile.getNode() != null && !(i > -1 && thisNetworkTile.getCapabilityFace() == null)) {
-                    IWorldNetwork network = thisNetworkTile.getNode().getNetwork();
-                    TeckleLog.debug("Found networktile on {} it is being removed.", network);
-                    network.unregisterNodeAtPosition(pos, facing);
-                    network.validateNetwork();
-                    thisNetworkTile.setNode(null);
-                }
-            }
+            // The block is already gone at this point, use the nodes instead.
+            WorldNetworkDatabase networkDB = WorldNetworkDatabase.getNetworkDB(level);
+            networkDB.getNodeContainers(pos).forEach(container -> networkDB.removeNode(container.getNode()));
         } catch (RuntimeException e) {
             TeckleLog.error("Failed to remove the node at " + pos + " from the network.", e);
         }

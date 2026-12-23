@@ -3,7 +3,6 @@ package com.tridevmc.teckle.common.block;
 import com.tridevmc.teckle.common.tile.base.ITickingTile;
 import com.tridevmc.teckle.common.tile.base.TileNetworkMember;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
@@ -62,17 +61,16 @@ public class BlockTeckleEntity extends Block implements EntityBlock {
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
-        if (level.getBlockEntity(pos) instanceof TileNetworkMember member)
+        if (level instanceof ServerLevel serverLevel && level.getBlockEntity(pos) instanceof TileNetworkMember member) {
             member.attachToNetwork();
+            member.checkNeighbours(serverLevel);
+        }
     }
 
     @Override
     protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, @Nullable Orientation orientation, boolean movedByPiston) {
         super.neighborChanged(state, level, pos, block, orientation, movedByPiston);
-        if (level instanceof ServerLevel serverLevel && level.getBlockEntity(pos) instanceof TileNetworkMember member && member.isAttached()) {
-            for (Direction direction : Direction.values()) {
-                member.getNetworkAssistant(ItemStack.class).onNodeNeighbourChange(serverLevel, pos, pos.relative(direction));
-            }
-        }
+        if (level instanceof ServerLevel serverLevel && level.getBlockEntity(pos) instanceof TileNetworkMember member && member.isAttached())
+            member.checkNeighbours(serverLevel);
     }
 }

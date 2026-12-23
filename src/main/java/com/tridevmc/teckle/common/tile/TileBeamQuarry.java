@@ -487,9 +487,14 @@ public class TileBeamQuarry extends TileNetworkMember implements MenuProvider, I
     }
 
     @Override
+    protected void onRemoved(ServerLevel level) {
+        super.onRemoved(level);
+        setChunksForced(false);
+    }
+
+    @Override
     public void preRemoveSideEffects(BlockPos pos, BlockState state) {
         super.preRemoveSideEffects(pos, state);
-        setChunksForced(false);
         junkTypes.stream().filter(stack -> !stack.isEmpty()).forEach(stack -> Block.popResource(level, pos, stack.copy()));
         removePoolEntry(getBufferData());
         removePoolEntry(getJunkSupply());

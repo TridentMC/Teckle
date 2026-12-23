@@ -16,11 +16,9 @@
 
 package com.tridevmc.teckle.common.tile.base;
 
-import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.api.capabilities.IWorldNetworkAssistant;
 import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
 import com.tridevmc.teckle.api.capabilities.impl.WorldNetworkAssistantHolder;
-import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.tile.inv.AdvancedItemStackHandler;
 import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerEntry;
 import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerPool;
@@ -28,7 +26,6 @@ import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkDatabase;
 import com.tridevmc.teckle.common.worldnetwork.common.node.NodeContainer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.UUIDUtil;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -36,26 +33,22 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.storage.ValueInput;
-import net.minecraft.world.level.storage.ValueOutput;
 
 import javax.annotation.Nullable;
-import java.util.*;
+import java.util.List;
+import java.util.UUID;
 
 public abstract class TileNetworkMember extends BlockEntity {
 
-    // The quarry has 3, nothing has more than that.
-    private static final int MAX_NETWORK_TILES = 3;
-
-    private final Map<Integer, UUID> savedNetworks = new HashMap<>();
     private boolean attached;
+    private boolean unloading;
 
     protected TileNetworkMember(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
     }
 
     /**
-     * Get all of the network tiles on this tile, the order can't change because it's used for saving.
+     * Get all of the network tiles on this tile.
      */
     protected abstract List<WorldNetworkTile> getNetworkTiles();
 
@@ -89,35 +82,17 @@ public abstract class TileNetworkMember extends BlockEntity {
             return;
         attached = true;
 
-        WorldNetworkDatabase database = WorldNetworkDatabase.getNetworkDB(serverLevel);
+        List<NodeContainer> containers = WorldNetworkDatabase.getNetworkDB(serverLevel).getNodeContainers(worldPosition);
         List<WorldNetworkTile> tiles = getNetworkTiles();
-        int adopted = 0;
-        for (int i = 0; i < tiles.size(); i++) {
-            UUID networkID = savedNetworks.get(i);
-            if (networkID == null)
-                continue;
+        long adopted = tiles.stream().filter(tile -> adoptFrom(containers, tile.getCapabilityFace())).count();
 
-            Direction face = tiles.get(i).getCapabilityFace();
-            UUID remapped = database.getRemappedNodes().remove(new WorldNetworkDatabase.NodeKey(worldPosition, face));
-            if (remapped != null) {
-                networkID = remapped;
-                serverLevel.blockEntityChanged(worldPosition);
-                TeckleLog.debug("Found a remapped network id for {} mapped id to {}", worldPosition, networkID);
-            }
-
-            if (database.isNetworkPresent(networkID) && adoptFrom(database.get(networkID), face))
-                adopted++;
-        }
-
-        if (adopted < tiles.size()) {
+        if (adopted < tiles.size())
             getNetworkAssistant(ItemStack.class).onNodePlaced(serverLevel, worldPosition);
-            serverLevel.blockEntityChanged(worldPosition);
-        }
         serverLevel.invalidateCapabilities(worldPosition);
     }
 
-    private boolean adoptFrom(IWorldNetwork network, @Nullable Direction face) {
-        for (NodeContainer container : network.getNodeContainersAtPosition(worldPosition)) {
+    private boolean adoptFrom(List<NodeContainer> containers, @Nullable Direction face) {
+        for (NodeContainer container : containers) {
             if (container.getFacing() == face && container.getNetworkTile() != null && adoptNetworkTile(container.getNetworkTile()))
                 return true;
         }
@@ -128,8 +103,12 @@ public abstract class TileNetworkMember extends BlockEntity {
      * Get an inventory from the pool, clients just get a temporary one.
      */
     protected AdvancedStackHandlerEntry getPoolEntry(@Nullable UUID id, int size) {
-        if (level instanceof ServerLevel serverLevel)
+        if (level instanceof ServerLevel serverLevel) {
+            // We're getting a new id, make sure it gets saved.
+            if (id == null)
+                serverLevel.blockEntityChanged(worldPosition);
             return AdvancedStackHandlerPool.getPool(serverLevel).getOrCreatePoolEntry(id, worldPosition, size);
+        }
 
         return new AdvancedStackHandlerEntry(UUID.randomUUID(), worldPosition, new AdvancedItemStackHandler(size));
     }
@@ -146,35 +125,39 @@ public abstract class TileNetworkMember extends BlockEntity {
                 && player.distanceToSqr(worldPosition.getX() + 0.5D, worldPosition.getY() + 0.5D, worldPosition.getZ() + 0.5D) <= 64.0D;
     }
 
-    @Override
-    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
-        if (level instanceof ServerLevel serverLevel)
-            getNetworkAssistant(ItemStack.class).onNodeBroken(serverLevel, pos);
+    /**
+     * Check for anything around us that isn't in our network yet, or shouldn't be anymore.
+     */
+    public void checkNeighbours(ServerLevel level) {
+        for (Direction direction : Direction.values())
+            getNetworkAssistant(ItemStack.class).onNodeNeighbourChange(level, worldPosition, worldPosition.relative(direction));
+    }
+
+    /**
+     * Called when the block is gone, commands skip preRemoveSideEffects.
+     */
+    protected void onRemoved(ServerLevel level) {
+        getNetworkAssistant(ItemStack.class).onNodeBroken(level, worldPosition);
     }
 
     @Override
-    protected void loadAdditional(ValueInput input) {
-        super.loadAdditional(input);
-        savedNetworks.clear();
-        for (int i = 0; i < MAX_NETWORK_TILES; i++) {
-            int index = i;
-            input.read("network" + i, UUIDUtil.CODEC).ifPresent(id -> savedNetworks.put(index, id));
-        }
+    public void setChanged() {
+        super.setChanged();
+        // Network tiles are saved with their network.
+        if (attached && level instanceof ServerLevel serverLevel)
+            WorldNetworkDatabase.getNetworkDB(serverLevel).markChanged(worldPosition);
     }
 
     @Override
-    protected void saveAdditional(ValueOutput output) {
-        super.saveAdditional(output);
-        if (!(level instanceof ServerLevel))
-            return;
+    public void onChunkUnloaded() {
+        super.onChunkUnloaded();
+        unloading = true;
+    }
 
-        List<WorldNetworkTile> tiles = attached ? getNetworkTiles() : Collections.emptyList();
-        for (int i = 0; i < MAX_NETWORK_TILES; i++) {
-            UUID id = savedNetworks.get(i);
-            if (i < tiles.size() && tiles.get(i).getNode() != null && tiles.get(i).getNode().getNetwork() != null)
-                id = tiles.get(i).getNode().getNetwork().getNetworkID();
-            if (id != null)
-                output.store("network" + i, UUIDUtil.CODEC, id);
-        }
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        if (!unloading && level instanceof ServerLevel serverLevel)
+            onRemoved(serverLevel);
     }
 }

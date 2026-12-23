@@ -446,7 +446,7 @@ public class WorldNetworkTraveller {
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         tag.putFloat("travelled", travelledDistance);
-        tag.put("data", data);
+        tag.put("data", data.copy());
         tag.store("entrypoint", BlockPos.CODEC, source);
         saveNode(tag, "curnode", currentNode);
         saveNode(tag, "prevnode", previousNode);

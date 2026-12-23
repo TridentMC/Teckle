@@ -140,9 +140,11 @@ public interface IWorldNetwork {
     void transferNetworkData(IWorldNetwork to);
 
     /**
-     * Checks that the network's connections are fully valid, performs a split if needed.
+     * Checks that everything around a removed node is still connected, performs a split if needed.
+     *
+     * @param removedPos the position the node was removed from.
      */
-    void validateNetwork();
+    void validateNetwork(BlockPos removedPos);
 
     /**
      * Get the unique id of this network.

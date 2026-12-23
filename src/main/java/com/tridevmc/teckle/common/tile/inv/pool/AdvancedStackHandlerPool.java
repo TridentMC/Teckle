@@ -1,6 +1,7 @@
 package com.tridevmc.teckle.common.tile.inv.pool;
 
 import com.mojang.serialization.Codec;
+import com.tridevmc.teckle.common.TeckleDataStorage;
 import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.tile.inv.AdvancedItemStackHandler;
 import net.minecraft.core.BlockPos;
@@ -34,11 +35,11 @@ public class AdvancedStackHandlerPool extends SavedData {
     }
 
     private AdvancedStackHandlerPool(List<AdvancedStackHandlerEntry> entries) {
-        entries.forEach(e -> registeredHandlers.put(e.getId(), e));
+        entries.forEach(this::addEntry);
     }
 
     public static AdvancedStackHandlerPool getPool(ServerLevel level) {
-        AdvancedStackHandlerPool pool = level.getDataStorage().computeIfAbsent(TYPE);
+        AdvancedStackHandlerPool pool = TeckleDataStorage.get(level).computeIfAbsent(TYPE);
         pool.level = level;
         return pool;
     }
@@ -56,10 +57,21 @@ public class AdvancedStackHandlerPool extends SavedData {
         if (entry == null) {
             entry = new AdvancedStackHandlerEntry(knownID == null ? UUID.randomUUID() : knownID, pos,
                     new AdvancedItemStackHandler(handlerSize));
-            registeredHandlers.put(entry.getId(), entry);
+            addEntry(entry);
+            markChanged(entry);
             TeckleLog.debug("Added handler to pool {}", entry);
         }
         return entry;
+    }
+
+    private void addEntry(AdvancedStackHandlerEntry entry) {
+        entry.getHandler().withChangeListener(slot -> markChanged(entry));
+        registeredHandlers.put(entry.getId(), entry);
+    }
+
+    private void markChanged(AdvancedStackHandlerEntry entry) {
+        setDirty();
+        TeckleDataStorage.get(level).markChanged(entry.getPos());
     }
 
     public AdvancedStackHandlerEntry get(UUID key) {
@@ -68,11 +80,7 @@ public class AdvancedStackHandlerPool extends SavedData {
 
     public void remove(UUID key) {
         registeredHandlers.remove(key);
-    }
-
-    @Override
-    public boolean isDirty() {
-        return true;
+        setDirty();
     }
 
     private List<AdvancedStackHandlerEntry> entriesToSave() {

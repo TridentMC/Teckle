@@ -127,6 +127,7 @@ public class TileRetriever extends TileLitNetworkMember implements MenuProvider 
 
     public void setColour(@Nullable DyeColor colour) {
         getOutputTile().setColour(colour);
+        setChanged();
     }
 
     public boolean useSelector() {

@@ -242,6 +242,7 @@ public class TileSortingMachine extends TileLitNetworkMember implements MenuProv
 
     public void setPullMode(PullMode pullMode) {
         this.getOutputTile().setPullMode(pullMode);
+        setChanged();
     }
 
     public SortMode getSortMode() {
@@ -250,6 +251,7 @@ public class TileSortingMachine extends TileLitNetworkMember implements MenuProv
 
     public void setSortMode(SortMode sortMode) {
         this.getOutputTile().setSortMode(sortMode);
+        setChanged();
 
         if (this.getPullMode().isPaused()) {
             this.getPullMode().unpause();

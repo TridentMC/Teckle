@@ -18,13 +18,13 @@ package com.tridevmc.teckle.common.worldnetwork.common;
 
 import com.mojang.serialization.Codec;
 import com.tridevmc.teckle.api.IWorldNetwork;
+import com.tridevmc.teckle.common.TeckleDataStorage;
 import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.TeckleMod;
 import com.tridevmc.teckle.common.worldnetwork.common.node.NodeContainer;
 import com.tridevmc.teckle.common.worldnetwork.common.node.PositionData;
+import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.Identifier;
@@ -36,7 +36,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
-import javax.annotation.Nullable;
 import java.util.*;
 import java.util.function.Predicate;
 
@@ -51,7 +50,6 @@ public class WorldNetworkDatabase extends SavedData {
             DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
 
     private final Map<UUID, IWorldNetwork> networks = new HashMap<>();
-    private final Map<NodeKey, UUID> remappedNodes = new HashMap<>();
     private final Map<BlockPos, PositionData> positions = new HashMap<>();
     private CompoundTag savedData;
     private ServerLevel level;
@@ -72,7 +70,7 @@ public class WorldNetworkDatabase extends SavedData {
      * @return the database retrieved.
      */
     public static WorldNetworkDatabase getNetworkDB(ServerLevel level) {
-        WorldNetworkDatabase database = level.getDataStorage().computeIfAbsent(TYPE);
+        WorldNetworkDatabase database = TeckleDataStorage.get(level).computeIfAbsent(TYPE);
         if (database.level == null) {
             // Set the level first, networks get the database again when they load.
             database.level = level;
@@ -111,6 +109,18 @@ public class WorldNetworkDatabase extends SavedData {
     }
 
     /**
+     * Get everything at the given position, no matter which network it's in.
+     */
+    public List<NodeContainer> getNodeContainers(BlockPos pos) {
+        PositionData data = positions.get(pos);
+        if (data == null)
+            return List.of();
+
+        data.retainNetworks(this::isNetworkPresent);
+        return data.allNodeContainers().toList();
+    }
+
+    /**
      * Get a worldnetwork with the given id.
      *
      * @return the associated worldnetwork, or a new network if one was not already present.
@@ -130,16 +140,11 @@ public class WorldNetworkDatabase extends SavedData {
         return networks.containsKey(id);
     }
 
-    public Map<NodeKey, UUID> getRemappedNodes() {
-        return remappedNodes;
-    }
-
     private void tick() {
         if (this.disabled || networks.isEmpty())
             return;
 
         try {
-            setDirty();
             if (this.cooldownTime <= 0) {
                 removeStrayNetworks();
                 this.cooldownTime = TeckleMod.CONFIG.databaseCleaningCooldown;
@@ -154,6 +159,23 @@ public class WorldNetworkDatabase extends SavedData {
         }
     }
 
+    /**
+     * Mark something at the given position as changed, everything gets saved with the chunk.
+     */
+    public void markChanged(BlockPos pos) {
+        setDirty();
+        TeckleDataStorage.get(level).markChanged(pos);
+    }
+
+    /**
+     * Remove a node and split its network if needed.
+     */
+    public void removeNode(WorldNetworkNode node) {
+        IWorldNetwork network = node.getNetwork();
+        network.unregisterNode(node);
+        network.validateNetwork(node.getPosition());
+    }
+
     private void removeStrayNetworks() {
         // Keep networks with unloaded nodes, no way to know what they're connected to.
         Predicate<IWorldNetwork> isStray = n -> n.getNodePositions().isEmpty()
@@ -161,8 +183,11 @@ public class WorldNetworkDatabase extends SavedData {
 
         int sizePre = networks.size();
         networks.values().removeIf(isStray);
-        if (sizePre != networks.size())
-            TeckleLog.debug("Cleaned networks, initial size: {}, post size: {}", sizePre, networks.size());
+        if (sizePre == networks.size())
+            return;
+
+        setDirty();
+        TeckleLog.debug("Cleaned networks, initial size: {}, post size: {}", sizePre, networks.size());
     }
 
     private CompoundTag save() {
@@ -178,17 +203,6 @@ public class WorldNetworkDatabase extends SavedData {
             networkList.add(network.save());
         }
         compound.put("networks", networkList);
-
-        ListTag remapped = new ListTag();
-        remappedNodes.forEach((key, networkID) -> {
-            CompoundTag entry = new CompoundTag();
-            entry.store("pos", BlockPos.CODEC, key.pos());
-            if (key.face() != null)
-                entry.store("face", Direction.CODEC, key.face());
-            entry.store("network", UUIDUtil.CODEC, networkID);
-            remapped.add(entry);
-        });
-        compound.put("remapped", remapped);
         return compound;
     }
 
@@ -201,17 +215,6 @@ public class WorldNetworkDatabase extends SavedData {
             WorldNetwork.load(level, networkList.getCompoundOrEmpty(i));
         }
         TeckleLog.debug("Deserialized {} networks", networks.size());
-
-        ListTag remapped = savedData.getListOrEmpty("remapped");
-        for (int i = 0; i < remapped.size(); i++) {
-            CompoundTag entry = remapped.getCompoundOrEmpty(i);
-            BlockPos pos = entry.read("pos", BlockPos.CODEC).orElse(BlockPos.ZERO);
-            Direction face = entry.read("face", Direction.CODEC).orElse(null);
-            entry.read("network", UUIDUtil.CODEC).ifPresent(id -> remappedNodes.put(new NodeKey(pos, face), id));
-        }
         savedData = null;
-    }
-
-    public record NodeKey(BlockPos pos, @Nullable Direction face) {
     }
 }

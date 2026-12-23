@@ -76,6 +76,7 @@ public class WorldNetwork implements IWorldNetwork {
         node.setNetwork(this);
         forgetNeighbours(node.getPosition());
         checkListeners();
+        markChanged(node.getPosition());
 
         listenerContainers().forEach(nodeContainer -> nodeContainer.getNetworkTile().onNodeAdded(node));
 
@@ -148,6 +149,7 @@ public class WorldNetwork implements IWorldNetwork {
             if (positionData.getNodeContainers(getNetworkID()).isEmpty())
                 networkNodes.remove(nodePosition);
             checkListeners();
+            markChanged(nodePosition);
         }
         TeckleLog.debug("{}/Unregistered node at, {}", this, nodePosition);
     }
@@ -209,6 +211,7 @@ public class WorldNetwork implements IWorldNetwork {
     public void registerTraveller(WorldNetworkTraveller traveller, boolean send) {
         traveller.network = this;
         travellers.put(traveller.getId(), traveller);
+        markChanged(traveller.getSource());
         if (send)
             new TravellerDataMessage(TravellerDataMessage.Action.REGISTER, traveller, true)
                     .sendToAllWatching(level, traveller.currentNode.getPosition());
@@ -220,6 +223,7 @@ public class WorldNetwork implements IWorldNetwork {
             travellersToUnregister.add(traveller);
         } else {
             travellers.remove(traveller.getId());
+            markChanged(traveller.nextNode.getPosition());
 
             if (traveller.currentNode != null) {
                 getNodeContainersAtPosition(traveller.currentNode.getPosition())
@@ -261,7 +265,6 @@ public class WorldNetwork implements IWorldNetwork {
 
         for (NodeContainer container : containersToMove) {
             WorldNetworkNode node = container.getNode();
-            remapNode(container, to);
             this.unregisterNode(node);
             to.registerNode(node);
         }
@@ -271,103 +274,73 @@ public class WorldNetwork implements IWorldNetwork {
         }
     }
 
-    /**
-     * Unloaded nodes are still saved with their old network id, keep track of where they went.
-     */
-    private void remapNode(NodeContainer container, IWorldNetwork to) {
-        WorldNetworkDatabase networkDB = WorldNetworkDatabase.getNetworkDB(level);
-        WorldNetworkDatabase.NodeKey key = new WorldNetworkDatabase.NodeKey(container.getPos(), container.getFacing());
-        networkDB.getRemappedNodes().remove(key);
+    @Override
+    public void validateNetwork(BlockPos removedPos) {
+        // Search out from every neighbour, the ones that are still connected will meet.
+        Deque<NetworkSearch> searches = new ArrayDeque<>();
+        for (Direction direction : Direction.values()) {
+            BlockPos neighbourPos = removedPos.relative(direction);
+            if (isNodePresent(neighbourPos))
+                searches.add(new NetworkSearch(neighbourPos));
+        }
 
-        if (!container.getNode().isLoaded()) {
-            networkDB.getRemappedNodes().put(key, to.getNetworkID());
-            TeckleLog.debug("Marking node as remapped " + container.getPos());
-        } else {
-            // The network id is saved on the tile, make sure its chunk gets saved.
-            level.blockEntityChanged(container.getPos());
+        // Take turns, the last one left keeps this network so we never have to search all of it.
+        while (searches.size() > 1) {
+            NetworkSearch search = searches.remove();
+            BlockPos pos = search.remaining.poll();
+            if (pos == null) {
+                split(search.found);
+                continue;
+            }
+
+            for (Direction direction : Direction.values()) {
+                BlockPos offsetPos = pos.relative(direction);
+                if (search.found.contains(offsetPos) || !isConnected(pos, direction))
+                    continue;
+
+                NetworkSearch met = searches.stream().filter(other -> other.found.contains(offsetPos)).findFirst().orElse(null);
+                if (met == null) {
+                    search.add(offsetPos);
+                } else {
+                    searches.remove(met);
+                    search = search.merge(met);
+                }
+            }
+            searches.add(search);
         }
     }
 
-    @Override
-    public void validateNetwork() {
-        // Perform flood fill to validate all nodes are connected. Choose an arbitrary node to start from.
-        TeckleLog.debug("Performing a network validation.");
+    private boolean isConnected(BlockPos pos, Direction direction) {
+        return getNodeContainersAtPosition(pos).stream().anyMatch(nC -> nC.getNode().canConnectTo(direction))
+                && getNodeContainersAtPosition(pos.relative(direction)).stream().anyMatch(nC -> nC.getNode().canConnectTo(direction.getOpposite()));
+    }
 
-        List<List<NodeContainer>> networks = new ArrayList<>();
+    /**
+     * Move the given positions to a new network. RIP old network </3
+     */
+    private void split(Set<BlockPos> positions) {
+        // Confirm all travellers that need to go are gone.
+        removeUnregisteredTravellers();
 
-        // Clean position data of any old stuff, just makes sure we don't try and iterate forever.
-        networkNodes.values().removeIf(posData -> posData.getNodeContainers(getNetworkID()).isEmpty());
-        HashMap<BlockPos, PositionData> uncheckedPositions = new HashMap<>(this.networkNodes);
-
-        while (!uncheckedPositions.isEmpty()) {
-            List<NodeContainer> newNetwork = fillFromPos(uncheckedPositions.keySet().iterator().next(), uncheckedPositions);
-            for (NodeContainer checkedPosition : newNetwork) {
-                uncheckedPositions.remove(checkedPosition.getPos());
-            }
-            networks.add(newNetwork);
-        }
-
-        // Only process a split if there's a new network that needs to be formed. RIP old network </3
-        if (networks.size() > 1) {
-            // Confirm all travellers that need to go are gone.
-            removeUnregisteredTravellers();
-
-            TeckleLog.debug("Splitting a network...");
-            networks.sort(Comparator.<List<NodeContainer>>comparingInt(List::size).reversed());
-            //Start from 1, leave 0 as this network.
-            for (int networkNum = 1; networkNum < networks.size(); networkNum++) {
-                List<NodeContainer> newNetworkData = networks.get(networkNum);
-                WorldNetwork newNetwork = new WorldNetwork(this.level, null);
-                for (NodeContainer nodeContainer : newNetworkData) {
-                    remapNode(nodeContainer, newNetwork);
-                    this.unregisterNode(nodeContainer.getNode());
-                    newNetwork.registerNode(nodeContainer.getNode());
-                }
-                List<WorldNetworkTraveller> matchingTravellers = travellers.values().stream()
-                        .filter(traveller -> newNetwork.isNodePresent(traveller.currentNode.getPosition()))
-                        .collect(Collectors.toList());
-                for (WorldNetworkTraveller matchingTraveller : matchingTravellers) {
-                    matchingTraveller.moveTo(newNetwork);
-                }
+        TeckleLog.debug("Splitting a network...");
+        WorldNetwork newNetwork = new WorldNetwork(this.level, null);
+        for (BlockPos pos : positions) {
+            for (NodeContainer nodeContainer : List.copyOf(getNodeContainersAtPosition(pos))) {
+                this.unregisterNode(nodeContainer.getNode());
+                newNetwork.registerNode(nodeContainer.getNode());
             }
         }
-
-        TeckleLog.debug("Finished validation, resulted in {} networks.", networks.size());
+        List<WorldNetworkTraveller> matchingTravellers = travellers.values().stream()
+                .filter(traveller -> newNetwork.isNodePresent(traveller.currentNode.getPosition()))
+                .collect(Collectors.toList());
+        for (WorldNetworkTraveller matchingTraveller : matchingTravellers) {
+            matchingTraveller.moveTo(newNetwork);
+        }
     }
 
     @Override
     public UUID getNetworkID() {
         return this.id;
-    }
-
-    private List<NodeContainer> fillFromPos(BlockPos startAt, HashMap<BlockPos, PositionData> remainingPositions) {
-        Deque<BlockPos> posStack = new ArrayDeque<>();
-        Set<BlockPos> iteratedPositions = new HashSet<>();
-        List<NodeContainer> out = new ArrayList<>();
-
-        posStack.add(startAt);
-        iteratedPositions.add(startAt);
-
-        while (!posStack.isEmpty()) {
-            BlockPos pos = posStack.remove();
-            out.addAll(remainingPositions.get(pos).getNodeContainers(getNetworkID()));
-
-            for (Direction direction : Direction.values()) {
-                BlockPos offsetPos = pos.relative(direction);
-
-                if (!iteratedPositions.contains(offsetPos)) {
-                    boolean addToStack = remainingPositions.containsKey(offsetPos)
-                            && remainingPositions.get(offsetPos).getNodeContainers(getNetworkID()).stream()
-                            .anyMatch(nC -> nC.getNode().canConnectTo(direction.getOpposite()));
-                    if (addToStack) {
-                        posStack.add(offsetPos);
-                    }
-                }
-                iteratedPositions.add(offsetPos);
-            }
-        }
-
-        return out;
     }
 
     @Override
@@ -384,6 +357,9 @@ public class WorldNetwork implements IWorldNetwork {
     }
 
     private void removeUnregisteredTravellers() {
+        if (travellersToUnregister.isEmpty())
+            return;
+
         for (WorldNetworkTraveller traveller : travellersToUnregister) {
             if (traveller == null)
                 continue;
@@ -393,8 +369,13 @@ public class WorldNetwork implements IWorldNetwork {
                     node.unregisterTraveller(traveller);
             }
             travellers.remove(traveller.getId());
+            markChanged(traveller.nextNode.getPosition());
         }
         travellersToUnregister.clear();
+    }
+
+    private void markChanged(BlockPos pos) {
+        WorldNetworkDatabase.getNetworkDB(level).markChanged(pos);
     }
 
     @Override
@@ -430,7 +411,7 @@ public class WorldNetwork implements IWorldNetwork {
         // Travellers aren't loaded yet, save them as is.
         ListTag travellerList = new ListTag();
         if (loadTravellers != null) {
-            travellerList.addAll(unloadedTravellers);
+            travellerList.addAll(unloadedTravellers.copy());
         }
         travellers.values().forEach(traveller -> travellerList.add(traveller.save()));
         compound.put("travellers", travellerList);
@@ -441,7 +422,10 @@ public class WorldNetwork implements IWorldNetwork {
         int deserialized = 0;
         for (int i = 0; i < nodes.size(); i++) {
             CompoundTag nodeData = nodes.getCompoundOrEmpty(i);
-            BlockPos pos = nodeData.read("pos", BlockPos.CODEC).orElse(BlockPos.ZERO);
+            BlockPos pos = nodeData.read("pos", BlockPos.CODEC).orElse(null);
+            if (pos == null)
+                continue;
+
             Direction face = nodeData.read("face", Direction.CODEC).orElse(null);
             WorldNetworkNode node = null;
 
@@ -488,5 +472,28 @@ public class WorldNetwork implements IWorldNetwork {
             unloadedTravellers = new ListTag();
             TeckleLog.debug("Failed to load {} out of {} travellers.", failures, travellerList.size());
         };
+    }
+
+    private static class NetworkSearch {
+        private final Set<BlockPos> found = new HashSet<>();
+        private final Deque<BlockPos> remaining = new ArrayDeque<>();
+
+        private NetworkSearch(BlockPos startAt) {
+            add(startAt);
+        }
+
+        private void add(BlockPos pos) {
+            found.add(pos);
+            remaining.add(pos);
+        }
+
+        private NetworkSearch merge(NetworkSearch other) {
+            if (other.found.size() > found.size())
+                return other.merge(this);
+
+            found.addAll(other.found);
+            remaining.addAll(other.remaining);
+            return this;
+        }
     }
 }
