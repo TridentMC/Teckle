@@ -68,7 +68,7 @@ public class NetworkTileRetrieverOutput extends NetworkTileRetrieverBase {
 
     @Override
     public boolean canAcceptTraveller(WorldNetworkTraveller traveller, Direction from) {
-        return traveller.getEntryPoint().getPosition().equals(getPos());
+        return traveller.getSource().equals(getPos());
     }
 
     @Override

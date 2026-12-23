@@ -27,7 +27,7 @@ public class NetworkTileFilter extends NetworkTileTransposer {
 
     @Override
     public boolean canAcceptTraveller(WorldNetworkTraveller traveller, Direction from) {
-        if (traveller.getEntryPoint().getPosition().equals(this.getPos()))
+        if (traveller.getSource().equals(this.getPos()))
             return true;
 
         if (from == getOutputFace().getOpposite() && !this.isPowered()) {

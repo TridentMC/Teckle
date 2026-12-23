@@ -36,7 +36,7 @@ public class NetworkTileBeamQuarry extends WorldNetworkTile {
 
     @Override
     public boolean canAcceptTraveller(WorldNetworkTraveller traveller, Direction from) {
-        return traveller.getEntryPoint().getPosition().equals(this.getPos())
+        return traveller.getSource().equals(this.getPos())
                 || from == getOutputFace().getOpposite();
     }
 

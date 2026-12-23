@@ -40,7 +40,7 @@ public class NetworkTileSortingMachineOutput extends NetworkTileSortingMachineBa
 
     @Override
     public boolean canAcceptTraveller(WorldNetworkTraveller traveller, Direction from) {
-        if (traveller.getEntryPoint().getPosition().equals(getPos()))
+        if (traveller.getSource().equals(getPos()))
             return true;
 
         // Allows use of filters for filtering items already in tubes.

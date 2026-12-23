@@ -65,7 +65,7 @@ public class WorldNetworkEntryPoint extends WorldNetworkNode {
         WorldNetworkTraveller traveller = new WorldNetworkTraveller(this, data);
         traveller.setEndpointPredicate(endpointPredicate);
 
-        if (traveller.genInitialPath()) {
+        if (traveller.genInitialPath(this)) {
             getNetwork().registerTraveller(traveller, false);
             if (send) {
                 new TravellerDataMessage(TravellerDataMessage.Action.REGISTER, traveller, true).sendToAllWatching(getNetwork().getLevel(), getPosition());

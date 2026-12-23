@@ -75,7 +75,7 @@ public class NetworkTileRetrieverInput extends NetworkTileRetrieverBase {
 
     @Override
     public boolean canAcceptTraveller(WorldNetworkTraveller traveller, Direction from) {
-        return from == getCapabilityFace() && isSource(traveller.getEntryPoint().getPosition());
+        return from == getCapabilityFace() && isSource(traveller.getSource());
     }
 
     private boolean isSource(BlockPos pos) {
@@ -121,7 +121,7 @@ public class NetworkTileRetrieverInput extends NetworkTileRetrieverBase {
 
     public ItemStack acceptTraveller(WorldNetworkTraveller traveller) {
         ItemStack stack = traveller.getStack();
-        if (!isSource(traveller.getEntryPoint().getPosition()))
+        if (!isSource(traveller.getSource()))
             return stack;
 
         Map<String, Tag> additionalData = getColour() == null ? Map.of() : Map.of("colour", IntTag.valueOf(getColour().getId()));

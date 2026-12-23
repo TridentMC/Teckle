@@ -60,13 +60,12 @@ public class WorldNetworkTraveller {
     public CompoundTag data;
     public List<ImmutablePair<WorldNetworkNode, Direction>> triedEndpoints = new ArrayList<>();
     public HashMap<String, IDropAction> dropActions = new HashMap<>();
-    protected WorldNetworkEntryPoint entryPoint;
+    protected BlockPos source = WorldNetworkNode.NONE.getPosition();
     private Tag cachedStackTag;
     private ItemStack cachedStack = ItemStack.EMPTY;
     private BiPredicate<WorldNetworkNode, Direction> endpointPredicate = (o0, o1) -> true;
 
     public WorldNetworkTraveller(CompoundTag data) {
-        this.entryPoint = null;
         this.data = data;
         if (!this.data.contains("id"))
             this.data.store("id", UUIDUtil.CODEC, UUID.randomUUID());
@@ -75,7 +74,7 @@ public class WorldNetworkTraveller {
     public WorldNetworkTraveller(WorldNetworkEntryPoint entryPoint, CompoundTag data) {
         this(data);
         this.network = entryPoint.getNetwork();
-        this.entryPoint = entryPoint;
+        this.source = entryPoint.getPosition();
     }
 
     public static UUID getId(CompoundTag data) {
@@ -141,8 +140,11 @@ public class WorldNetworkTraveller {
         this.endpointPredicate = endpointPredicate;
     }
 
-    public WorldNetworkEntryPoint getEntryPoint() {
-        return entryPoint;
+    /**
+     * @return the position this was sent from, the source might not be there anymore.
+     */
+    public BlockPos getSource() {
+        return source;
     }
 
     public Direction getFacingVector() {
@@ -177,19 +179,26 @@ public class WorldNetworkTraveller {
                 if (neighbourNode == null || iteratedNodes.contains(neighbourNode))
                     continue;
 
-                boolean isEntryPoint = entryPoint.getPosition().equals(neighbourNode.getPosition());
-                if (initial && isEntryPoint || !neighbourNode.canAcceptTraveller(this, side))
+                boolean isSource = source.equals(neighbourNode.getPosition());
+                if (initial && isSource || !neighbourNode.canAcceptTraveller(this, side))
                     continue;
 
-                if (neighbourNode.isEndpoint() && !triedEndpoints.contains(new ImmutablePair<>(neighbourNode, side))
-                        && endpointPredicate.test(neighbourNode, side)) {
-                    endpoints.add(new EndpointData(new PathNode(pathNode, neighbourNode, side), side));
-                } else if (isEntryPoint && entryPoint.getNetwork() == network) {
-                    if (returnData == null)
-                        returnData = new EndpointData(new PathNode(pathNode, entryPoint.getEndpoint(), side), side);
-                } else if (!neighbourNode.isEndpoint() && neighbourNode.canConnectTo(side)) {
-                    nodeQueue.add(new PathNode(pathNode, neighbourNode, side));
-                    iteratedNodes.add(neighbourNode);
+                switch (neighbourNode) {
+                    case WorldNetworkEndpoint endpoint when !triedEndpoints.contains(new ImmutablePair<>(endpoint, side))
+                            && endpointPredicate.test(endpoint, side) ->
+                            endpoints.add(new EndpointData(new PathNode(pathNode, endpoint, side), side));
+                    case WorldNetworkEndpoint endpoint when isSource ->
+                            returnData = Objects.requireNonNullElse(returnData, new EndpointData(new PathNode(pathNode, endpoint, side), side));
+                    case WorldNetworkEntryPoint entryPoint when isSource ->
+                            returnData = Objects.requireNonNullElse(returnData, new EndpointData(new PathNode(pathNode, entryPoint.getEndpoint(), side), side));
+                    case WorldNetworkEndpoint _ -> {
+                    }
+                    case WorldNetworkNode node when node.canConnectTo(side) -> {
+                        nodeQueue.add(new PathNode(pathNode, node, side));
+                        iteratedNodes.add(node);
+                    }
+                    default -> {
+                    }
                 }
             }
         }
@@ -266,8 +275,8 @@ public class WorldNetworkTraveller {
      *
      * @return
      */
-    public boolean genInitialPath() {
-        BlockPos startPos = this.entryPoint.getPosition().relative(entryPoint.getOutputFace());
+    public boolean genInitialPath(WorldNetworkEntryPoint entryPoint) {
+        BlockPos startPos = entryPoint.getPosition().relative(entryPoint.getOutputFace());
 
         if (!network.isNodePresent(startPos))
             return false;
@@ -277,7 +286,7 @@ public class WorldNetworkTraveller {
 
         // Round robin checks, kind of messy but works.
         if (!sortedEndpointData.isEmpty()) {
-            applyRoundRobin(sortedEndpointData);
+            applyRoundRobin(entryPoint, sortedEndpointData);
         }
 
         if (sortedEndpointData.isEmpty())
@@ -299,7 +308,7 @@ public class WorldNetworkTraveller {
         return true;
     }
 
-    private void applyRoundRobin(List<EndpointData> sortedEndpointData) {
+    private void applyRoundRobin(WorldNetworkEntryPoint entryPoint, List<EndpointData> sortedEndpointData) {
         int lowestCost = sortedEndpointData.get(0).cost;
         List<EndpointData> lowestCostingEndpoints = sortedEndpointData.stream()
                 .filter(endpointData -> endpointData.cost == lowestCost).collect(Collectors.toList());
@@ -438,7 +447,7 @@ public class WorldNetworkTraveller {
         CompoundTag tag = new CompoundTag();
         tag.putFloat("travelled", travelledDistance);
         tag.put("data", data);
-        saveNode(tag, "entrypoint", entryPoint);
+        tag.store("entrypoint", BlockPos.CODEC, source);
         saveNode(tag, "curnode", currentNode);
         saveNode(tag, "prevnode", previousNode);
         saveNode(tag, "nextnode", nextNode);
@@ -473,21 +482,21 @@ public class WorldNetworkTraveller {
 
     @Nullable
     private WorldNetworkNode loadNode(CompoundTag tag, String key) {
-        BlockPos pos = tag.read(key, BlockPos.CODEC).orElse(BlockPos.ZERO);
+        BlockPos pos = tag.read(key, BlockPos.CODEC).orElse(WorldNetworkNode.NONE.getPosition());
         Direction face = tag.read(key + "face", Direction.CODEC).orElse(null);
         return network.getNode(pos, face);
     }
 
     private WorldNetworkNode loadNodeOrPosition(CompoundTag tag, String key) {
         WorldNetworkNode node = loadNode(tag, key);
-        return node != null ? node : new WorldNetworkNode(null, tag.read(key, BlockPos.CODEC).orElse(BlockPos.ZERO), null);
+        return node != null ? node : new WorldNetworkNode(null, tag.read(key, BlockPos.CODEC).orElse(WorldNetworkNode.NONE.getPosition()), null);
     }
 
     public void load(CompoundTag tag) {
         travelledDistance = tag.getFloatOr("travelled", 0);
         data = tag.getCompoundOrEmpty("data");
 
-        entryPoint = (WorldNetworkEntryPoint) loadNode(tag, "entrypoint");
+        source = tag.read("entrypoint", BlockPos.CODEC).orElse(WorldNetworkNode.NONE.getPosition());
         previousNode = loadNodeOrPosition(tag, "prevnode");
         currentNode = loadNode(tag, "curnode");
         nextNode = loadNodeOrPosition(tag, "nextnode");
@@ -515,7 +524,7 @@ public class WorldNetworkTraveller {
         traveller.network = network;
         traveller.currentNode = currentNode;
         traveller.activePath = activePath;
-        traveller.entryPoint = entryPoint;
+        traveller.source = source;
         traveller.nextNode = nextNode;
         traveller.previousNode = previousNode;
         traveller.travelledDistance = travelledDistance;
