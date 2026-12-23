@@ -2,7 +2,6 @@ package com.tridevmc.teckle.common.tile.retriever;
 
 import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.common.helper.ItemHandlers;
-import com.tridevmc.teckle.common.tile.inv.SlotData;
 import com.tridevmc.teckle.common.worldnetwork.common.DropActions;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
@@ -16,7 +15,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.neoforged.neoforge.transfer.ResourceHandler;
@@ -125,8 +123,6 @@ public class NetworkTileRetrieverOutput extends NetworkTileRetrieverBase {
         ItemStack filterItem = getFilterItem();
         int countToExtract = filterItem.isEmpty() || !matchCount ? 64 : filterItem.getCount();
 
-        SlotData selectedExtractionData = null;
-        PathNode usedNode = null;
         for (PathNode node : List.copyOf(getSourceNodes())) {
             ResourceHandler<ItemResource> nodeItemHandler = ItemHandlers.get(getLevel(), node.realNode.getPosition(), node.faceFrom);
             if (nodeItemHandler == null)
@@ -138,41 +134,32 @@ public class NetworkTileRetrieverOutput extends NetworkTileRetrieverBase {
                     continue;
 
                 if (filterItem.isEmpty() || ItemStack.isSameItemSameComponents(testExtraction, filterItem)) {
-                    selectedExtractionData = new SlotData(nodeItemHandler, slot);
-                    usedNode = node;
+                    if (sendFrom(node, testExtraction)) {
+                        ItemHandlers.extract(nodeItemHandler, slot, countToExtract, false);
+                        incrementSelector();
+                        return;
+                    }
+                    // No route from here, try the next source.
                     break;
                 }
             }
-
-            if (selectedExtractionData != null)
-                break;
         }
+    }
 
-        if (selectedExtractionData == null)
-            return;
-
-        WorldNetworkEntryPoint entryPoint = new WorldNetworkEntryPoint(usedNode.realNode.getNetwork(),
-                usedNode.realNode.getPosition(),
-                usedNode.faceFrom, usedNode.faceFrom);
-        BlockPos insertInto = entryPoint.getPosition().relative(usedNode.faceFrom);
+    private boolean sendFrom(PathNode source, ItemStack stack) {
+        WorldNetworkEntryPoint entryPoint = new WorldNetworkEntryPoint(source.realNode.getNetwork(),
+                source.realNode.getPosition(),
+                source.faceFrom, source.faceFrom);
+        BlockPos insertInto = entryPoint.getPosition().relative(source.faceFrom);
 
         Map<String, Tag> additionalData = getColour() != null ? Map.of("colour", IntTag.valueOf(getColour().getId())) : Map.of();
 
         BiPredicate<WorldNetworkNode, Direction> endpointPredicate = (worldNetworkNode, facing) -> worldNetworkNode.getPosition().equals(getPos()) &&
                 worldNetworkNode.getCapabilityFace() == getInputTile().getCapabilityFace();
 
-        ItemStack extractedStack = selectedExtractionData.extract(countToExtract, false);
-        ItemStack insertionResult = getNetworkAssistant(ItemStack.class).insertData(entryPoint, insertInto,
-                extractedStack, additionalData, endpointPredicate,
-                true, false);
-
-        if (!insertionResult.isEmpty()) {
-            insertionResult = ItemHandlers.insert(selectedExtractionData.itemHandler, selectedExtractionData.slot, insertionResult, false);
-            if (!insertionResult.isEmpty())
-                Block.popResource(getLevel(), usedNode.realNode.getPosition(), insertionResult);
-        } else {
-            incrementSelector();
-        }
+        return getNetworkAssistant(ItemStack.class).insertData(entryPoint, insertInto,
+                stack, additionalData, endpointPredicate,
+                true, false).isEmpty();
     }
 
     public void incrementSelector() {
