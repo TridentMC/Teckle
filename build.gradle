@@ -76,7 +76,6 @@ configurations {
 }
 
 repositories {
-    mavenLocal()
     maven { url = 'https://repo.tridevmc.com/' }
 }
 
