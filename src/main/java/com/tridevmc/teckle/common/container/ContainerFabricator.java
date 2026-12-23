@@ -17,22 +17,24 @@
 package com.tridevmc.teckle.common.container;
 
 import com.tridevmc.teckle.common.TeckleObjects;
+import com.tridevmc.teckle.common.network.messages.clientbound.FabricatorTemplateMessage;
 import com.tridevmc.teckle.common.tile.TileFabricator;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.Container;
-import net.minecraft.world.SimpleContainer;
+import net.minecraft.core.NonNullList;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
-import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class ContainerFabricator extends TeckleMenu<TileFabricator> {
 
     private static final int GRID_SLOTS = 9;
 
-    private final SimpleContainer preview = new SimpleContainer(1);
-    private final int firstTemplateSlot;
+    // The template followed by its result, clients get this from the server.
+    private List<ItemStack> template = NonNullList.withSize(GRID_SLOTS + 1, ItemStack.EMPTY);
 
     public ContainerFabricator(int containerId, Inventory inventory, TileFabricator tile) {
         super(TeckleObjects.menuFabricator.get(), containerId, inventory, tile);
@@ -57,30 +59,18 @@ public class ContainerFabricator extends TeckleMenu<TileFabricator> {
         }
 
         addPlayerSlots(inventory, 84);
-
-        // Hidden slots, used to sync the template to the client.
-        this.firstTemplateSlot = slots.size();
-        for (int i = 0; i < GRID_SLOTS; i++) {
-            addSlot(hiddenSlot(tile.getTemplates(), i));
-        }
-        addSlot(hiddenSlot(preview, 0));
     }
 
-    private static Slot hiddenSlot(Container container, int index) {
-        return new Slot(container, index, 0, 0) {
-            @Override
-            public boolean isActive() {
-                return false;
-            }
-        };
+    public void setTemplate(List<ItemStack> template) {
+        this.template = template;
     }
 
     public ItemStack getTemplate(int index) {
-        return slots.get(firstTemplateSlot + index).getItem();
+        return template.get(index);
     }
 
     public ItemStack getResult() {
-        return slots.get(firstTemplateSlot + GRID_SLOTS).getItem();
+        return template.getLast();
     }
 
     @Override
@@ -89,7 +79,8 @@ public class ContainerFabricator extends TeckleMenu<TileFabricator> {
         boolean leftClick = buttonNum == 0
                 && (containerInput == ContainerInput.PICKUP || containerInput == ContainerInput.QUICK_MOVE);
         if (leftClick && slotIndex >= 0 && slotIndex < GRID_SLOTS && !slots.get(slotIndex).hasItem()) {
-            tile.setTemplateSlot(slotIndex, getCarried().isEmpty() ? ItemStack.EMPTY : getCarried().copyWithCount(1));
+            if (!player.level().isClientSide())
+                tile.setTemplateSlot(slotIndex, getCarried().isEmpty() ? ItemStack.EMPTY : getCarried().copyWithCount(1));
             return;
         }
 
@@ -98,10 +89,17 @@ public class ContainerFabricator extends TeckleMenu<TileFabricator> {
 
     @Override
     public void broadcastChanges() {
-        if (player.level() instanceof ServerLevel level)
-            preview.setItem(0, tile.getTemplateResult(level));
-
         super.broadcastChanges();
+
+        if (!(player instanceof ServerPlayer serverPlayer))
+            return;
+
+        List<ItemStack> current = new ArrayList<>(tile.getTemplates().getItems());
+        current.add(tile.getTemplateResult(serverPlayer.level()));
+        if (!ItemStack.listMatches(template, current)) {
+            template = current;
+            new FabricatorTemplateMessage(containerId, template, serverPlayer.registryAccess()).sendTo(serverPlayer);
+        }
     }
 
     @Override
