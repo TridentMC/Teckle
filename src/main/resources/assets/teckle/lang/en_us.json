@@ -105,5 +105,6 @@
   "teckle.compoundconfig.gui.property.breakerCooldown": "breakerCooldown",
   "teckle.compoundconfig.gui.property.importFurnaceRecipes": "importFurnaceRecipes",
   "teckle.compoundconfig.gui.property.databaseCleaningCooldown": "databaseCleaningCooldown",
+  "teckle.compoundconfig.gui.property.loadTargetChunks": "loadTargetChunks",
   "teckle.compoundconfig.gui.property.skipOreChecks": "skipOreChecks"
 }

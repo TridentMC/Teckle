@@ -31,6 +31,9 @@ public class TeckleConfiguration {
     @ConfigValue(comment = "Determines the amount of ticks that pass between cleaning a network database.")
     public int databaseCleaningCooldown = 160;
 
+    @ConfigValue(comment = "Determines if tubes can load the chunks of the inventories they send to and pull from.")
+    public boolean loadTargetChunks = true;
+
     @ConfigValue(comment = "Disables the warning about missing tin, silver or copper ingots.")
     public boolean skipOreChecks = false;
 }

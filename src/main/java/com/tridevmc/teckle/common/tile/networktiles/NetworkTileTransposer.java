@@ -81,7 +81,7 @@ public class NetworkTileTransposer extends WorldNetworkTile {
     protected void handleReturnStack(Direction from, ItemStack stack, Direction neighbourFace) {
         // Try and put it back where we found it.
         if (from == getOutputFace()) {
-            ResourceHandler<ItemResource> source = ItemHandlers.get(getLevel(), getPos().relative(neighbourFace.getOpposite()), neighbourFace);
+            ResourceHandler<ItemResource> source = ItemHandlers.getTarget(getLevel(), getPos().relative(neighbourFace.getOpposite()), neighbourFace);
             if (source != null) {
                 stack = ItemHandlers.insert(source, stack, false);
             }

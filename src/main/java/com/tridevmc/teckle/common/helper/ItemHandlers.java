@@ -1,5 +1,6 @@
 package com.tridevmc.teckle.common.helper;
 
+import com.tridevmc.teckle.common.TeckleMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
@@ -28,6 +29,11 @@ public final class ItemHandlers {
     @Nullable
     public static ResourceHandler<ItemResource> get(Level level, BlockPos pos, @Nullable Direction face) {
         return level.getCapability(Capabilities.Item.BLOCK, pos, face);
+    }
+
+    @Nullable
+    public static ResourceHandler<ItemResource> getTarget(Level level, BlockPos pos, @Nullable Direction face) {
+        return TeckleMod.CONFIG.loadTargetChunks || level.isLoaded(pos) ? get(level, pos, face) : null;
     }
 
     public static boolean isItemEqual(ItemStack a, ItemStack b) {

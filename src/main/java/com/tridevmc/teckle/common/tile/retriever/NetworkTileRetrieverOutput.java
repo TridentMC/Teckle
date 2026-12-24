@@ -96,7 +96,7 @@ public class NetworkTileRetrieverOutput extends NetworkTileRetrieverBase {
 
         // Try and put it back where we found it.
         if (side == facing) {
-            ResourceHandler<ItemResource> source = ItemHandlers.get(getLevel(), getPos().relative(facing.getOpposite()), facing);
+            ResourceHandler<ItemResource> source = ItemHandlers.getTarget(getLevel(), getPos().relative(facing.getOpposite()), facing);
             if (source != null) {
                 stack = ItemHandlers.insert(source, stack, false);
             }
@@ -122,7 +122,7 @@ public class NetworkTileRetrieverOutput extends NetworkTileRetrieverBase {
     }
 
     private boolean pullFrom(PathNode node) {
-        ResourceHandler<ItemResource> nodeItemHandler = ItemHandlers.get(getLevel(), node.realNode.getPosition(), node.faceFrom);
+        ResourceHandler<ItemResource> nodeItemHandler = ItemHandlers.getTarget(getLevel(), node.realNode.getPosition(), node.faceFrom);
         if (nodeItemHandler == null)
             return false;
 

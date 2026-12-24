@@ -40,7 +40,7 @@ public class ItemNetworkEndpoint extends WorldNetworkEndpoint {
 
     @Override
     public boolean inject(WorldNetworkTraveller traveller, Direction from) {
-        ResourceHandler<ItemResource> itemHandler = ItemHandlers.get(getNetwork().getLevel(), getPosition(), from);
+        ResourceHandler<ItemResource> itemHandler = ItemHandlers.getTarget(getNetwork().getLevel(), getPosition(), from);
         if (itemHandler == null)
             return false;
 
@@ -51,7 +51,7 @@ public class ItemNetworkEndpoint extends WorldNetworkEndpoint {
     }
 
     private boolean canInject(WorldNetworkTraveller traveller, Direction from) {
-        ResourceHandler<ItemResource> itemHandler = ItemHandlers.get(getNetwork().getLevel(), getPosition(), from);
+        ResourceHandler<ItemResource> itemHandler = ItemHandlers.getTarget(getNetwork().getLevel(), getPosition(), from);
         if (itemHandler == null)
             return false;
 

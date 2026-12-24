@@ -76,7 +76,7 @@ public class NetworkTileSortingMachineOutput extends NetworkTileSortingMachineBa
 
         // Try and put it back where we found it.
         if (side == facing) {
-            ResourceHandler<ItemResource> source = ItemHandlers.get(getLevel(), getPos().relative(facing.getOpposite()), facing);
+            ResourceHandler<ItemResource> source = ItemHandlers.getTarget(getLevel(), getPos().relative(facing.getOpposite()), facing);
             if (source != null) {
                 stack = ItemHandlers.insert(source, stack, false);
             }
