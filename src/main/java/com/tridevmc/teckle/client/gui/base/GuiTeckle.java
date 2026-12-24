@@ -1,36 +1,29 @@
 package com.tridevmc.teckle.client.gui.base;
 
-import com.mojang.blaze3d.platform.InputConstants;
+import com.tridevmc.compound.ui.element.IComposableElement;
+import com.tridevmc.compound.ui.element.IElement;
+import com.tridevmc.compound.ui.element.IPrimitiveElement;
+import com.tridevmc.compound.ui.element.Sprite;
 import com.tridevmc.compound.ui.element.Stack;
 import com.tridevmc.compound.ui.layout.Alignment;
 import com.tridevmc.compound.ui.screen.ComposedUIContainer;
-import com.tridevmc.compound.ui.screen.IScreenContext;
 import com.tridevmc.compound.ui.scope.ICompositionScope;
+import com.tridevmc.teckle.client.gui.element.GuiSprite;
+import com.tridevmc.teckle.client.gui.element.TeckleSlot;
 import com.tridevmc.teckle.common.container.TeckleMenu;
-import it.unimi.dsi.fastutil.booleans.BooleanConsumer;
-import net.minecraft.client.color.ColorLerper;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.FormattedCharSequence;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.DyeColor;
-import net.minecraft.world.item.ItemStack;
-
-import javax.annotation.Nullable;
-import java.util.List;
-import java.util.function.Supplier;
 
 public abstract class GuiTeckle<M extends TeckleMenu<?>> extends ComposedUIContainer<M> {
 
     public static final int WIDTH = 176;
-    private static final int TEXTURE_SIZE = 256;
 
     private final Identifier texture;
     private final int panelHeight;
+    private Stack panel;
 
     protected GuiTeckle(M menu, Inventory inventory, Component title, String textureName, int panelHeight) {
         super(menu, inventory, title);
@@ -40,31 +33,35 @@ public abstract class GuiTeckle<M extends TeckleMenu<?>> extends ComposedUIConta
 
     @Override
     protected void compose(ICompositionScope scope) {
+        panel = new Stack();
         scope.e(new Stack(), root -> {
             root.layout().fillMax().contentAlignment(Alignment.CENTER);
-            root.e(new Stack(), panel -> {
+            root.e(panel, panel -> {
                 panel.layout().fixedSize(WIDTH, panelHeight);
-                // Clicking the background drops the held item if this isn't clickable.
-                widget(panel, 0, 0, WIDTH, panelHeight, new TeckleWidget((context, x, y, hovered) ->
-                        blit(x, y, 0, 0, WIDTH, panelHeight), true));
+                add(panel, 0, 0, WIDTH, panelHeight, new Sprite(sprite(0, 0, WIDTH, panelHeight)));
                 composeUnderSlots(panel);
-                for (Slot slot : getMenu().slots) {
-                    if (!slot.isActive())
-                        continue;
-
-                    // Compound moves slots off screen, undo that so vanilla knows where they are.
-                    int slotX = slot.x - 1;
-                    int slotY = slot.y - Integer.MIN_VALUE - 1;
-                    panel.e(new TeckleSlot(slot), element -> element.layout().margin(slotX, slotY, 0, 0));
-                }
+                composeSlots(panel);
                 composeWidgets(panel);
             });
         });
     }
 
+    private void composeSlots(ICompositionScope panel) {
+        for (var slot : getMenu().slots) {
+            if (!slot.isActive())
+                continue;
+
+            // Compound moves slots off screen, undo that so vanilla knows where they are.
+            var slotX = slot.x - 1;
+            var slotY = slot.y - Integer.MIN_VALUE - 1;
+            panel.e(new TeckleSlot(slot), element -> element.layout().margin(slotX, slotY, 0, 0));
+        }
+    }
+
+    // Clicking the background drops the held item if this isn't here.
     @Override
-    protected boolean isContainerBackground(com.tridevmc.compound.ui.element.IElement element) {
-        return element instanceof TeckleWidget || super.isContainerBackground(element);
+    protected boolean isContainerBackground(IElement element) {
+        return element == panel || super.isContainerBackground(element);
     }
 
     protected void composeUnderSlots(ICompositionScope panel) {
@@ -73,72 +70,27 @@ public abstract class GuiTeckle<M extends TeckleMenu<?>> extends ComposedUIConta
     protected void composeWidgets(ICompositionScope panel) {
     }
 
-    private void widget(ICompositionScope panel, int x, int y, int width, int height, TeckleWidget widget) {
-        panel.e(widget, element -> element.layout().fixedSize(width, height).margin(x, y, 0, 0));
+    protected void add(ICompositionScope panel, int x, int y, int width, int height, IPrimitiveElement element) {
+        panel.e(element, scope -> scope.layout().fixedSize(width, height).margin(x, y, 0, 0));
     }
 
-    protected void overlay(ICompositionScope panel, TeckleWidget.Painter painter) {
-        widget(panel, 0, 0, WIDTH, panelHeight, new TeckleWidget(painter, false));
+    protected void add(ICompositionScope panel, int x, int y, int width, int height, IComposableElement element) {
+        panel.e(element, scope -> scope.layout().fixedSize(width, height).margin(x, y, 0, 0));
     }
 
-    protected void button(ICompositionScope panel, int x, int y, int width, int height, TeckleWidget.Painter painter,
-                          boolean secondary, @Nullable Supplier<List<Component>> tooltip, BooleanConsumer onClick) {
-        TeckleWidget widget = new TeckleWidget((context, widgetX, widgetY, hovered) -> {
-            painter.paint(context, widgetX, widgetY, hovered);
-            if (hovered && tooltip != null)
-                drawTooltip(context, tooltip.get());
-        }, true);
-
-        panel.e(widget, element -> {
-            element.layout().fixedSize(width, height).margin(x, y, 0, 0);
-            element.onClick(event -> {
-                boolean rightClick = event.button() == InputConstants.MOUSE_BUTTON_RIGHT;
-                if (event.button() != InputConstants.MOUSE_BUTTON_LEFT && !(secondary && rightClick))
-                    return false;
-
-                getMc().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
-                onClick.accept(rightClick);
-                return true;
-            });
-        });
+    protected GuiSprite sprite(int u, int v, int width, int height) {
+        return new GuiSprite(texture, u, v, width, height);
     }
 
-    private void drawTooltip(IScreenContext context, List<Component> tooltip) {
-        int mouseX = (int) context.getMouseX();
-        int widest = tooltip.stream().mapToInt(getFont()::width).max().orElse(0);
-        int maxWidth = widest;
-        if (mouseX + 16 + widest > this.width && mouseX - 16 - widest < 4)
-            maxWidth = mouseX > this.width / 2 ? mouseX - 20 : this.width - 16 - mouseX;
-
-        int wrapWidth = maxWidth;
-        List<FormattedCharSequence> lines = tooltip.stream()
-                .flatMap(line -> getFont().split(line, wrapWidth).stream())
-                .toList();
-        context.drawProcessorAsTooltip(lines, mouseX, (int) context.getMouseY(), getFont());
+    protected BlockPos getTilePos() {
+        return getMenu().tile.getBlockPos();
     }
 
-    protected void press(int buttonId) {
-        getMc().gameMode.handleInventoryButtonClick(getMenu().containerId, buttonId);
+    protected static Component title(String key) {
+        return Component.translatable(key).withStyle(ChatFormatting.BOLD);
     }
 
-    protected void blit(int x, int y, int u, int v, int width, int height) {
-        blit(x, y, u, v, width, height, -1);
-    }
-
-    protected void blit(int x, int y, int u, int v, int width, int height, int colour) {
-        getActiveGuiGraphics().blit(RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, width, height,
-                TEXTURE_SIZE, TEXTURE_SIZE, colour);
-    }
-
-    protected void blit(int x, int y, int u, int v, int width, int height, DyeColor colour) {
-        blit(x, y, u, v, width, height, ColorLerper.Type.SHEEP.getColor(colour));
-    }
-
-    protected void item(ItemStack stack, int x, int y) {
-        getActiveGuiGraphics().item(stack, x, y);
-    }
-
-    protected void centeredText(Component text, int x, int y) {
-        getActiveGuiGraphics().text(getFont(), text, x - getFont().width(text) / 2, y, 0xFF404040, false);
+    protected static Component describe(String key) {
+        return Component.empty().append(title(key)).append("\n").append(Component.translatable(key + ".tooltip"));
     }
 }

@@ -1,4 +1,4 @@
-package com.tridevmc.teckle.client.gui.base;
+package com.tridevmc.teckle.client.gui.element;
 
 import com.tridevmc.compound.ui.element.InventorySlot;
 import com.tridevmc.compound.ui.element.ItemDisplay;
@@ -13,7 +13,7 @@ import net.minecraft.world.item.ItemStack;
 /**
  * A slot with no background, the machine textures already have slots drawn on them.
  */
-class TeckleSlot extends InventorySlot {
+public class TeckleSlot extends InventorySlot {
 
     private static final IScreenSprite HIGHLIGHT_BACK =
             IScreenSprite.of(Identifier.withDefaultNamespace("container/slot_highlight_back"));
@@ -24,7 +24,7 @@ class TeckleSlot extends InventorySlot {
     private ItemStack stack;
     private String count;
 
-    TeckleSlot(Slot slot) {
+    public TeckleSlot(Slot slot) {
         super(slot);
         this.stack = slot.getItem();
     }

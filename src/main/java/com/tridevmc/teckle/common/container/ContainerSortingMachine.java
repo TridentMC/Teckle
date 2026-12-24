@@ -17,11 +17,9 @@
 package com.tridevmc.teckle.common.container;
 
 import com.tridevmc.teckle.common.TeckleObjects;
-import com.tridevmc.teckle.common.helper.ColourHelper;
 import com.tridevmc.teckle.common.tile.sortingmachine.TileSortingMachine;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode.PullMode;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode.SortMode;
-import com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode.SortModeType;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.DyeColor;
@@ -30,13 +28,6 @@ import javax.annotation.Nullable;
 import java.util.function.IntSupplier;
 
 public class ContainerSortingMachine extends TeckleMenu<TileSortingMachine> {
-
-    // 0 to 15 are for compartment colours, even goes forward and odd goes in reverse.
-    public static final int NEXT_ROUTE_BUTTON = 16;
-    public static final int PREVIOUS_ROUTE_BUTTON = 17;
-    public static final int SORT_TYPE_BUTTON = 18;
-    public static final int SORT_MODE_BUTTON = 19;
-    public static final int PULL_MODE_BUTTON = 20;
 
     private final IntSupplier[] colours = new IntSupplier[8];
     private final IntSupplier defaultRoute, sortMode, pullMode, selectorPosition;
@@ -88,46 +79,6 @@ public class ContainerSortingMachine extends TeckleMenu<TileSortingMachine> {
 
     public int getSelectorPosition() {
         return selectorPosition.getAsInt();
-    }
-
-    @Override
-    public boolean clickMenuButton(Player player, int buttonId) {
-        if (buttonId >= 0 && buttonId < NEXT_ROUTE_BUTTON) {
-            int compartment = buttonId / 2;
-            tile.colours[compartment] = ColourHelper.cycleColour(tile.colours[compartment], buttonId % 2 == 1);
-        } else if (buttonId == NEXT_ROUTE_BUTTON || buttonId == PREVIOUS_ROUTE_BUTTON) {
-            int routes = TileSortingMachine.DefaultRoute.values().length;
-            int offset = buttonId == NEXT_ROUTE_BUTTON ? 1 : routes - 1;
-            tile.defaultRoute = TileSortingMachine.DefaultRoute.byMetadata((tile.defaultRoute.getMetadata() + offset) % routes);
-        } else if (buttonId == SORT_TYPE_BUTTON) {
-            SortModeType type = tile.getSortMode().type == SortModeType.COMPARTMENT ? SortModeType.SLOT : SortModeType.COMPARTMENT;
-            tile.setSortMode(SortMode.create(type.getDefaultMode()));
-        } else if (buttonId == SORT_MODE_BUTTON) {
-            SortModeType type = tile.getSortMode().type;
-            int mode = tile.getSortMode().getID();
-            tile.setSortMode(SortMode.create(mode < type.maxID() ? mode + 1 : type.minID()));
-        } else if (buttonId == PULL_MODE_BUTTON) {
-            cyclePullMode();
-        } else {
-            return false;
-        }
-
-        tile.setChanged();
-        return true;
-    }
-
-    private void cyclePullMode() {
-        if (tile.getSource() == null)
-            return;
-
-        int mode = (tile.getPullMode().getID() + 1) % PullMode.PULL_MODES.size();
-        int sortMode = tile.getSortMode().getID();
-        // Prevent us from using an invalid pull mode if possible.
-        if (mode == PullMode.SINGLE_SWEEP && sortMode != SortMode.COMPARTMENT_FULL_MATCH_SELECTOR
-                && sortMode != SortMode.COMPARTMENT_PARTIAL_MATCH_SELECTOR) {
-            mode = (mode + 1) % PullMode.PULL_MODES.size();
-        }
-        tile.setPullMode(PullMode.create(mode));
     }
 
     @Override

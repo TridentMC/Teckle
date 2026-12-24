@@ -18,10 +18,12 @@ package com.tridevmc.teckle.client.gui;
 
 import com.tridevmc.compound.ui.scope.ICompositionScope;
 import com.tridevmc.teckle.client.gui.base.GuiTeckle;
+import com.tridevmc.teckle.client.gui.element.ColourPicker;
 import com.tridevmc.teckle.common.container.ContainerFilter;
+import com.tridevmc.teckle.common.helper.ColourHelper;
+import com.tridevmc.teckle.common.network.messages.serverbound.FilterColourChangeMessage;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.DyeColor;
 
 public class GuiFilter extends GuiTeckle<ContainerFilter> {
 
@@ -31,12 +33,12 @@ public class GuiFilter extends GuiTeckle<ContainerFilter> {
 
     @Override
     protected void composeWidgets(ICompositionScope panel) {
-        button(panel, 115, 61, 9, 9, (context, x, y, hovered) -> {
-            blit(x, y, 176, 0, 9, 9);
-            DyeColor colour = getMenu().getColour();
-            if (colour != null)
-                blit(x + 1, y + 1, 186, 1, 7, 7, colour);
-        }, true, null, rightClick -> press(rightClick
-                ? ContainerFilter.PREVIOUS_COLOUR_BUTTON : ContainerFilter.NEXT_COLOUR_BUTTON));
+        add(panel, 115, 61, 9, 9, new ColourPicker(() -> sprite(176, 0, 9, 9), sprite(186, 1, 7, 7),
+                getMenu()::getColour, () -> null, this::cycleColour));
+    }
+
+    private void cycleColour(boolean reverse) {
+        var colour = ColourHelper.cycleColour(getMenu().getColour(), reverse);
+        new FilterColourChangeMessage(getTilePos(), colour).sendToServer();
     }
 }

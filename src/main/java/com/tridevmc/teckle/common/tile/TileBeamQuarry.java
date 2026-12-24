@@ -53,6 +53,7 @@ public class TileBeamQuarry extends TileNetworkMember implements MenuProvider, I
 
     public static final int ENERGY_CAPACITY = 256000;
     public static final int ENERGY_PER_BLOCK = 100;
+    public static final int MAX_BOUND = 64;
 
     public static final TicketController TICKETS = new TicketController(Identifier.fromNamespaceAndPath("teckle", "beamquarry"));
 

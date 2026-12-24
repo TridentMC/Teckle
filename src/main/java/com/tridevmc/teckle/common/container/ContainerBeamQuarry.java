@@ -10,9 +10,6 @@ import java.util.function.IntSupplier;
 
 public class ContainerBeamQuarry extends TeckleMenu<TileBeamQuarry> {
 
-    public static final int TOGGLE_BUTTON = 0;
-    public static final int MAX_BOUND = 64;
-
     private final IntSupplier energyLow, energyHigh, left, right, forward;
 
     public ContainerBeamQuarry(int containerId, Inventory inventory, TileBeamQuarry tile) {
@@ -45,14 +42,6 @@ public class ContainerBeamQuarry extends TeckleMenu<TileBeamQuarry> {
         this.forward = sync(() -> tile.forward);
     }
 
-    /**
-     * @param field the bound to set, 0 is left, 1 is forward, 2 is right.
-     * @return the button id for the given value.
-     */
-    public static int getBoundButton(int field, int value) {
-        return 1 + field * (MAX_BOUND + 1) + value;
-    }
-
     public int getEnergyStored() {
         return (energyLow.getAsInt() & 0xFFFF) | (energyHigh.getAsInt() << 16);
     }
@@ -67,24 +56,6 @@ public class ContainerBeamQuarry extends TeckleMenu<TileBeamQuarry> {
 
     public int getForward() {
         return forward.getAsInt();
-    }
-
-    @Override
-    public boolean clickMenuButton(Player player, int buttonId) {
-        if (buttonId == TOGGLE_BUTTON) {
-            tile.setActive(!tile.isActive());
-            return true;
-        }
-
-        int field = (buttonId - 1) / (MAX_BOUND + 1);
-        int value = (buttonId - 1) % (MAX_BOUND + 1);
-        if (buttonId < 0 || field > 2 || value < 1 || tile.isActive())
-            return false;
-
-        tile.setDimensions(field == 0 ? value : tile.left,
-                field == 2 ? value : tile.right,
-                field == 1 ? value : tile.forward);
-        return true;
     }
 
     @Override

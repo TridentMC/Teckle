@@ -17,18 +17,25 @@
 package com.tridevmc.teckle.client.gui;
 
 import com.tridevmc.compound.ui.scope.ICompositionScope;
+import com.tridevmc.compound.ui.sprite.IScreenSprite;
 import com.tridevmc.teckle.client.gui.base.GuiTeckle;
+import com.tridevmc.teckle.client.gui.element.ColourPicker;
+import com.tridevmc.teckle.client.gui.element.IconButton;
+import com.tridevmc.teckle.client.gui.element.SelectorHighlight;
 import com.tridevmc.teckle.common.container.ContainerSortingMachine;
-import com.tridevmc.teckle.common.tile.sortingmachine.TileSortingMachine;
+import com.tridevmc.teckle.common.helper.ColourHelper;
+import com.tridevmc.teckle.common.network.messages.serverbound.SortingMachineColourChangeMessage;
+import com.tridevmc.teckle.common.network.messages.serverbound.SortingMachineDefaultRouteChangeMessage;
+import com.tridevmc.teckle.common.network.messages.serverbound.SortingMachinePullModeChangeMessage;
+import com.tridevmc.teckle.common.network.messages.serverbound.SortingMachineSortModeChangeMessage;
+import com.tridevmc.teckle.common.tile.sortingmachine.TileSortingMachine.DefaultRoute;
+import com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode.PullMode;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode.SortMode;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode.SortModeType;
-import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.DyeColor;
-import org.joml.Vector2i;
 
-import java.util.List;
+import java.util.function.Supplier;
 
 public class GuiSortingMachine extends GuiTeckle<ContainerSortingMachine> {
 
@@ -38,85 +45,97 @@ public class GuiSortingMachine extends GuiTeckle<ContainerSortingMachine> {
 
     @Override
     protected void composeWidgets(ICompositionScope panel) {
-        for (int i = 0; i < 8; i++) {
-            compartmentColour(panel, i);
+        for (var i = 0; i < 8; i++) {
+            add(panel, 10 + (i & 3) * 40, i > 3 ? 123 : 61, 36, 5, compartmentColour(i));
         }
         // Draw over the items and colour pickers.
-        overlay(panel, (context, x, y, hovered) -> {
-            int selector = getMenu().getSelectorPosition();
-            if (selector != -1)
-                blit(x + 8 + (selector & 3) * 40, y + (selector > 3 ? 65 : 5), 176, 90, 40, 57);
-        });
-        sortTypeSelector(panel);
-        sortModeSelector(panel);
-        defaultRouteSelector(panel);
+        for (var i = 0; i < 8; i++) {
+            var compartment = i;
+            add(panel, 8 + (i & 3) * 40, i > 3 ? 65 : 5, 40, 57, new SelectorHighlight(sprite(176, 90, 40, 57),
+                    () -> getMenu().getSelectorPosition() == compartment));
+        }
+
+        add(panel, 10, 134, 16, 16, modeButton(this::getSortTypeIcon,
+                () -> title(getMenu().getSortMode().type.getTranslationKey()), this::cycleSortType));
+        add(panel, 40, 134, 16, 16, modeButton(this::getSortModeIcon,
+                () -> describe(getMenu().getSortMode().getTranslationKey()), this::cycleSortMode));
+        add(panel, 64, 137, 9, 9, new ColourPicker(this::getRouteFrame, sprite(231, 1, 7, 7),
+                () -> getMenu().getDefaultRoute().getColour(),
+                () -> title(getMenu().getDefaultRoute().getName()), this::cycleDefaultRoute));
         if (getMenu().tile.getSource() != null) {
-            pullModeSelector(panel);
+            add(panel, 150, 130, 16, 16, modeButton(this::getPullModeIcon,
+                    () -> describe(getMenu().getPullMode().getTranslationKey()), this::cyclePullMode));
         }
     }
 
-    private void compartmentColour(ICompositionScope panel, int compartment) {
-        int x = 10 + (compartment & 3) * 40;
-        int y = 61 + (compartment > 3 ? 62 : 0);
-        button(panel, x, y, 36, 5, (context, widgetX, widgetY, hovered) -> {
-            blit(widgetX, widgetY, 176, 5, 36, 5);
-            DyeColor colour = getMenu().getColour(compartment);
-            if (colour != null)
-                blit(widgetX + 1, widgetY + 1, 177, 1, 34, 3, colour);
-        }, true, () -> {
-            DyeColor colour = getMenu().getColour(compartment);
-            return List.of(colour == null
-                    ? Component.translatable("tooltip.teckle.colorpicker.none")
-                    : Component.translatable("item.minecraft.firework_star." + colour.getName()));
-        }, rightClick -> press(compartment * 2 + (rightClick ? 1 : 0)));
+    private ColourPicker compartmentColour(int compartment) {
+        return new ColourPicker(() -> sprite(176, 5, 36, 5), sprite(177, 1, 34, 3),
+                () -> getMenu().getColour(compartment), () -> getColourName(compartment), reverse -> {
+            var colour = ColourHelper.cycleColour(getMenu().getColour(compartment), reverse);
+            new SortingMachineColourChangeMessage(getTilePos(), compartment, colour).sendToServer();
+        });
     }
 
-    private void sortTypeSelector(ICompositionScope panel) {
-        button(panel, 10, 134, 16, 16, (context, x, y, hovered) -> {
-            blit(x, y, hovered ? 192 : 176, 10, 16, 16);
-            Vector2i icon = getMenu().getSortMode().getSortModeType().textureOffset();
-            blit(x, y, icon.x, icon.y, 16, 16);
-        }, false, () -> List.of(Component.translatable(getMenu().getSortMode().type.getTranslationKey())
-                .withStyle(ChatFormatting.BOLD)), rightClick -> press(ContainerSortingMachine.SORT_TYPE_BUTTON));
+    private Component getColourName(int compartment) {
+        var colour = getMenu().getColour(compartment);
+        return Component.translatable(colour == null ? "tooltip.teckle.colorpicker.none"
+                : "item.minecraft.firework_star." + colour.getName());
     }
 
-    private void sortModeSelector(ICompositionScope panel) {
-        button(panel, 40, 134, 16, 16, (context, x, y, hovered) -> {
-            blit(x, y, hovered ? 192 : 176, 10, 16, 16);
-            SortMode mode = getMenu().getSortMode();
-            Vector2i icon = mode.getSortModeType().textureOffset();
-            int offset = mode.type == SortModeType.SLOT ? (mode.getID() - 2) * 16 : mode.getID() * 16 + 16;
-            blit(x, y, icon.x, icon.y + offset, 16, 16);
-        }, false, () -> {
-            String key = getMenu().getSortMode().getTranslationKey();
-            return List.of(Component.translatable(key).withStyle(ChatFormatting.BOLD),
-                    Component.translatable(key + ".tooltip"));
-        }, rightClick -> press(ContainerSortingMachine.SORT_MODE_BUTTON));
+    private IconButton modeButton(Supplier<IScreenSprite> icon, Supplier<Component> tooltip, Runnable onPress) {
+        return new IconButton(sprite(176, 10, 16, 16), sprite(192, 10, 16, 16), icon, tooltip, onPress);
     }
 
-    private void defaultRouteSelector(ICompositionScope panel) {
-        button(panel, 64, 137, 9, 9, (context, x, y, hovered) -> {
-            TileSortingMachine.DefaultRoute route = getMenu().getDefaultRoute();
-            if (route.isColoured()) {
-                blit(x, y, 230, 0, 9, 9);
-                blit(x + 1, y + 1, 231, 1, 7, 7, route.getColour());
-            } else {
-                blit(x, y, route.isBlocked() ? 221 : 212, 0, 9, 9);
-            }
-        }, true, () -> List.of(Component.translatable(getMenu().getDefaultRoute().getName())
-                .withStyle(ChatFormatting.BOLD)), rightClick -> press(rightClick
-                ? ContainerSortingMachine.PREVIOUS_ROUTE_BUTTON : ContainerSortingMachine.NEXT_ROUTE_BUTTON));
+    private IScreenSprite getSortTypeIcon() {
+        var icon = getMenu().getSortMode().getSortModeType().textureOffset();
+        return sprite(icon.x, icon.y, 16, 16);
     }
 
-    private void pullModeSelector(ICompositionScope panel) {
-        button(panel, 150, 130, 16, 16, (context, x, y, hovered) -> {
-            blit(x, y, hovered ? 192 : 176, 10, 16, 16);
-            Vector2i icon = getMenu().getPullMode().textureOffset();
-            blit(x, y, icon.x, icon.y, 16, 16);
-        }, false, () -> {
-            String key = getMenu().getPullMode().getTranslationKey();
-            return List.of(Component.translatable(key).withStyle(ChatFormatting.BOLD),
-                    Component.translatable(key + ".tooltip"));
-        }, rightClick -> press(ContainerSortingMachine.PULL_MODE_BUTTON));
+    private IScreenSprite getSortModeIcon() {
+        var mode = getMenu().getSortMode();
+        var icon = mode.getSortModeType().textureOffset();
+        var offset = mode.type == SortModeType.SLOT ? (mode.getID() - 2) * 16 : mode.getID() * 16 + 16;
+        return sprite(icon.x, icon.y + offset, 16, 16);
+    }
+
+    private IScreenSprite getPullModeIcon() {
+        var icon = getMenu().getPullMode().textureOffset();
+        return sprite(icon.x, icon.y, 16, 16);
+    }
+
+    private IScreenSprite getRouteFrame() {
+        var route = getMenu().getDefaultRoute();
+        if (route.isColoured())
+            return sprite(230, 0, 9, 9);
+        return sprite(route.isBlocked() ? 221 : 212, 0, 9, 9);
+    }
+
+    private void cycleSortType() {
+        var type = getMenu().getSortMode().type == SortModeType.COMPARTMENT ? SortModeType.SLOT : SortModeType.COMPARTMENT;
+        new SortingMachineSortModeChangeMessage(getTilePos(), SortMode.create(type.getDefaultMode())).sendToServer();
+    }
+
+    private void cycleSortMode() {
+        var type = getMenu().getSortMode().type;
+        var mode = getMenu().getSortMode().getID();
+        new SortingMachineSortModeChangeMessage(getTilePos(),
+                SortMode.create(mode < type.maxID() ? mode + 1 : type.minID())).sendToServer();
+    }
+
+    private void cycleDefaultRoute(boolean reverse) {
+        var routes = DefaultRoute.values().length;
+        var route = (getMenu().getDefaultRoute().getMetadata() + (reverse ? routes - 1 : 1)) % routes;
+        new SortingMachineDefaultRouteChangeMessage(getTilePos(), DefaultRoute.byMetadata(route)).sendToServer();
+    }
+
+    private void cyclePullMode() {
+        var mode = (getMenu().getPullMode().getID() + 1) % PullMode.PULL_MODES.size();
+        var sortMode = getMenu().getSortMode().getID();
+        // Prevent us from using an invalid pull mode if possible.
+        if (mode == PullMode.SINGLE_SWEEP && sortMode != SortMode.COMPARTMENT_FULL_MATCH_SELECTOR
+                && sortMode != SortMode.COMPARTMENT_PARTIAL_MATCH_SELECTOR) {
+            mode = (mode + 1) % PullMode.PULL_MODES.size();
+        }
+        new SortingMachinePullModeChangeMessage(getTilePos(), PullMode.create(mode)).sendToServer();
     }
 }

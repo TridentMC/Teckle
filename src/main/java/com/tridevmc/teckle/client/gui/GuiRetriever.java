@@ -2,13 +2,17 @@ package com.tridevmc.teckle.client.gui;
 
 import com.tridevmc.compound.ui.scope.ICompositionScope;
 import com.tridevmc.teckle.client.gui.base.GuiTeckle;
+import com.tridevmc.teckle.client.gui.element.ColourPicker;
+import com.tridevmc.teckle.client.gui.element.IconButton;
+import com.tridevmc.teckle.client.gui.element.SelectorHighlight;
 import com.tridevmc.teckle.common.container.ContainerRetriever;
-import net.minecraft.ChatFormatting;
+import com.tridevmc.teckle.common.helper.ColourHelper;
+import com.tridevmc.teckle.common.network.messages.serverbound.RetrieverColourChangeMessage;
+import com.tridevmc.teckle.common.network.messages.serverbound.RetrieverMatchCountMessage;
+import com.tridevmc.teckle.common.network.messages.serverbound.RetrieverSelectorModeChangeMessage;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.DyeColor;
 
-import java.util.List;
 import java.util.function.BooleanSupplier;
 
 public class GuiRetriever extends GuiTeckle<ContainerRetriever> {
@@ -19,36 +23,28 @@ public class GuiRetriever extends GuiTeckle<ContainerRetriever> {
 
     @Override
     protected void composeWidgets(ICompositionScope panel) {
-        overlay(panel, (context, x, y, hovered) -> {
-            if (getMenu().useSelector()) {
-                int position = getMenu().getSelectorPosition();
-                blit(x + 61 + (position % 3) * 18, y + 16 + (position / 3) * 18, 176, 57, 18, 18);
-            }
-        });
+        for (var i = 0; i < 9; i++) {
+            var slot = i;
+            add(panel, 61 + i % 3 * 18, 16 + i / 3 * 18, 18, 18, new SelectorHighlight(sprite(176, 57, 18, 18),
+                    () -> getMenu().useSelector() && getMenu().getSelectorPosition() == slot));
+        }
 
-        button(panel, 115, 61, 9, 9, (context, x, y, hovered) -> {
-            blit(x, y, 176, 0, 9, 9);
-            DyeColor colour = getMenu().getColour();
-            if (colour != null)
-                blit(x + 1, y + 1, 186, 1, 7, 7, colour);
-        }, true, null, rightClick -> press(rightClick
-                ? ContainerRetriever.PREVIOUS_COLOUR_BUTTON : ContainerRetriever.NEXT_COLOUR_BUTTON));
-
-        toggle(panel, 45, 38, 41, () -> getMenu().matchCount(), "matchcount", "ignorecount",
-                ContainerRetriever.MATCH_COUNT_BUTTON);
-        toggle(panel, 45, 54, 25, () -> getMenu().useSelector(), "selector", "noselector",
-                ContainerRetriever.SELECTOR_BUTTON);
+        add(panel, 115, 61, 9, 9, new ColourPicker(() -> sprite(176, 0, 9, 9), sprite(186, 1, 7, 7),
+                getMenu()::getColour, () -> null, this::cycleColour));
+        add(panel, 45, 38, 16, 16, toggle(41, getMenu()::matchCount, "matchcount", "ignorecount",
+                () -> new RetrieverMatchCountMessage(getTilePos(), !getMenu().matchCount()).sendToServer()));
+        add(panel, 45, 54, 16, 16, toggle(25, getMenu()::useSelector, "selector", "noselector",
+                () -> new RetrieverSelectorModeChangeMessage(getTilePos(), !getMenu().useSelector()).sendToServer()));
     }
 
-    private void toggle(ICompositionScope panel, int x, int y, int iconV, BooleanSupplier enabled,
-                        String enabledKey, String disabledKey, int buttonId) {
-        button(panel, x, y, 16, 16, (context, widgetX, widgetY, hovered) -> {
-            blit(widgetX, widgetY, hovered ? 192 : 176, 9, 16, 16);
-            blit(widgetX, widgetY, enabled.getAsBoolean() ? 192 : 176, iconV, 16, 16);
-        }, false, () -> {
-            String key = "retrievermode." + (enabled.getAsBoolean() ? enabledKey : disabledKey);
-            return List.of(Component.translatable(key).withStyle(ChatFormatting.BOLD),
-                    Component.translatable(key + ".tooltip"));
-        }, rightClick -> press(buttonId));
+    private void cycleColour(boolean reverse) {
+        var colour = ColourHelper.cycleColour(getMenu().getColour(), reverse);
+        new RetrieverColourChangeMessage(getTilePos(), colour).sendToServer();
+    }
+
+    private IconButton toggle(int iconV, BooleanSupplier enabled, String enabledKey, String disabledKey, Runnable onPress) {
+        return new IconButton(sprite(176, 9, 16, 16), sprite(192, 9, 16, 16),
+                () -> sprite(enabled.getAsBoolean() ? 192 : 176, iconV, 16, 16),
+                () -> describe("retrievermode." + (enabled.getAsBoolean() ? enabledKey : disabledKey)), onPress);
     }
 }

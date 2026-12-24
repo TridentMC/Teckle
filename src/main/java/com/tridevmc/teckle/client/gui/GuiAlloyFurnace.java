@@ -16,7 +16,9 @@
 
 package com.tridevmc.teckle.client.gui;
 
+import com.tridevmc.compound.ui.element.Sprite;
 import com.tridevmc.compound.ui.scope.ICompositionScope;
+import com.tridevmc.compound.ui.sprite.IScreenSprite;
 import com.tridevmc.teckle.client.gui.base.GuiTeckle;
 import com.tridevmc.teckle.common.container.ContainerAlloyFurnace;
 import com.tridevmc.teckle.common.tile.TileAlloyFurnace;
@@ -31,20 +33,23 @@ public class GuiAlloyFurnace extends GuiTeckle<ContainerAlloyFurnace> {
 
     @Override
     protected void composeWidgets(ICompositionScope panel) {
-        overlay(panel, (context, x, y, hovered) -> {
-            ContainerAlloyFurnace menu = getMenu();
-            int fuelBurnTime = menu.fuelBurnTime.getAsInt();
-            if (fuelBurnTime > 0) {
-                // Lit.
-                int fuelWorth = Math.max(menu.currentFuelWorth.getAsInt(), 1);
-                int burnLeft = fuelBurnTime * 13 / fuelWorth;
-                blit(x + 19, y + 34 + 12 - burnLeft, 176, 12 - burnLeft, 14, burnLeft + 1);
-            }
+        add(panel, 19, 34, 14, 13, new Sprite(this::getFlame));
+        add(panel, 108, 33, 23, 17, new Sprite(this::getProgress));
+    }
 
-            int cookTime = menu.cookTime.getAsInt();
-            int progress = cookTime == 0 ? 23 : cookTime * 24 / TileAlloyFurnace.COOK_TIME;
-            if (progress < 23)
-                blit(x + 108, y + 33, 177, 14, 23 - progress, 17);
-        });
+    private IScreenSprite getFlame() {
+        var fuelBurnTime = getMenu().fuelBurnTime.getAsInt();
+        if (fuelBurnTime <= 0)
+            return null;
+
+        var fuelWorth = Math.max(getMenu().currentFuelWorth.getAsInt(), 1);
+        var burnLeft = Math.min(fuelBurnTime * 13 / fuelWorth, 12);
+        return sprite(176, 0, 14, 13).crop(0, 12 - burnLeft, 14, burnLeft + 1);
+    }
+
+    private IScreenSprite getProgress() {
+        var cookTime = getMenu().cookTime.getAsInt();
+        var progress = cookTime == 0 ? 23 : cookTime * 24 / TileAlloyFurnace.COOK_TIME;
+        return progress < 23 ? sprite(177, 14, 23 - progress, 17) : null;
     }
 }

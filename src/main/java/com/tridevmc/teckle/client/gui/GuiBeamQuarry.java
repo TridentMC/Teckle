@@ -1,22 +1,22 @@
 package com.tridevmc.teckle.client.gui;
 
+import com.tridevmc.compound.ui.element.Button;
 import com.tridevmc.compound.ui.element.TextInput;
 import com.tridevmc.compound.ui.layout.Alignment;
 import com.tridevmc.compound.ui.scope.ICompositionScope;
 import com.tridevmc.compound.ui.text.api.TextInsets;
 import com.tridevmc.teckle.client.gui.base.GuiTeckle;
+import com.tridevmc.teckle.client.gui.element.CentredText;
 import com.tridevmc.teckle.common.container.ContainerBeamQuarry;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.tridevmc.teckle.common.network.messages.serverbound.ChangeQuarryBoundsMessage;
+import com.tridevmc.teckle.common.network.messages.serverbound.ToggleQuarryMessage;
+import com.tridevmc.teckle.common.tile.TileBeamQuarry;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 
 import java.util.function.IntSupplier;
 
 public class GuiBeamQuarry extends GuiTeckle<ContainerBeamQuarry> {
-
-    private static final Identifier BUTTON = Identifier.withDefaultNamespace("widget/button");
-    private static final Identifier BUTTON_HIGHLIGHTED = Identifier.withDefaultNamespace("widget/button_highlighted");
 
     // Left, forward, right.
     private final TextInput[] bounds = new TextInput[3];
@@ -27,27 +27,27 @@ public class GuiBeamQuarry extends GuiTeckle<ContainerBeamQuarry> {
 
     @Override
     protected void composeWidgets(ICompositionScope panel) {
-        for (int field = 0; field < bounds.length; field++) {
-            int x = 21 + field * 25;
+        for (var field = 0; field < bounds.length; field++) {
             bounds[field] = boundInput(field);
-            panel.e(bounds[field], element -> element.layout().fixedSize(16, 10).margin(x, 25, 0, 0));
+            add(panel, 21 + field * 25, 25, 16, 10, bounds[field]);
         }
 
-        button(panel, 20, 5, 64, 17, (context, x, y, hovered) -> {
-            getActiveGuiGraphics().blitSprite(RenderPipelines.GUI_TEXTURED, hovered ? BUTTON_HIGHLIGHTED : BUTTON, x, y, 64, 17);
-            getActiveGuiGraphics().centeredText(getFont(), getMenu().tile.isActive() ? "DEACTIVATE" : "ACTIVATE",
-                    x + 32, y + 4, hovered ? 0xFFFFFFA0 : 0xFFE0E0E0);
-        }, false, null, rightClick -> press(ContainerBeamQuarry.TOGGLE_BUTTON));
-
-        overlay(panel, (context, x, y, hovered) -> {
-            centeredText(Component.translatable("beamquarry.junktypes"), x + 141, y + 10);
-            centeredText(Component.translatable("beamquarry.junk"), x + 141, y + 64);
-            centeredText(Component.literal(String.valueOf(getMenu().getEnergyStored())), x + 52, y + 40);
+        var toggle = new Button();
+        toggle.addPressListener((x, y) -> new ToggleQuarryMessage(getTilePos(), !getMenu().tile.isActive()).sendToServer());
+        panel.e(toggle, element -> {
+            element.layout().fixedSize(64, 17).margin(20, 5, 0, 0);
+            element.fillSlot(Button.CONTENT_SLOT, content -> content.e(new CentredText(
+                    () -> Component.literal(getMenu().tile.isActive() ? "DEACTIVATE" : "ACTIVATE"),
+                    () -> toggle.isHovered() ? 0xFFFFA0 : 0xE0E0E0, true)));
         });
+
+        add(panel, 114, 10, 54, 9, new CentredText(() -> Component.translatable("beamquarry.junktypes")));
+        add(panel, 114, 64, 54, 9, new CentredText(() -> Component.translatable("beamquarry.junk")));
+        add(panel, 20, 40, 64, 9, new CentredText(() -> Component.literal(String.valueOf(getMenu().getEnergyStored()))));
     }
 
     private TextInput boundInput(int field) {
-        TextInput input = new TextInput(boundText(field));
+        var input = new TextInput(boundText(field));
         // The background texture already has the fields on it.
         input.setBordered(false)
                 .setContentInsets(new TextInsets(0, 0, 0, 0))
@@ -58,11 +58,20 @@ public class GuiBeamQuarry extends GuiTeckle<ContainerBeamQuarry> {
                 .setMaxLength(2)
                 .setFilter(GuiBeamQuarry::isValidBound)
                 .setResponder(text -> {
-                    // Use the smallest size if the field is empty.
                     if (!text.equals(boundText(field)))
-                        press(ContainerBeamQuarry.getBoundButton(field, text.isEmpty() ? 1 : Integer.parseInt(text)));
+                        sendBounds();
                 });
         return input;
+    }
+
+    private void sendBounds() {
+        new ChangeQuarryBoundsMessage(getTilePos(), getBound(0), getBound(2), getBound(1)).sendToServer();
+    }
+
+    private int getBound(int field) {
+        // Use the smallest size if the field is empty.
+        var text = bounds[field].getValue();
+        return text.isEmpty() ? 1 : Integer.parseInt(text);
     }
 
     private String boundText(int field) {
@@ -71,7 +80,7 @@ public class GuiBeamQuarry extends GuiTeckle<ContainerBeamQuarry> {
             case 1 -> getMenu()::getForward;
             default -> getMenu()::getRight;
         };
-        int value = bound.getAsInt();
+        var value = bound.getAsInt();
         // Nothing received from the server yet.
         return value == 0 ? "" : String.valueOf(value);
     }
@@ -82,16 +91,16 @@ public class GuiBeamQuarry extends GuiTeckle<ContainerBeamQuarry> {
         if (!input.chars().allMatch(Character::isDigit))
             return false;
 
-        int bound = Integer.parseInt(input);
-        return bound > 0 && bound <= ContainerBeamQuarry.MAX_BOUND;
+        var bound = Integer.parseInt(input);
+        return bound > 0 && bound <= TileBeamQuarry.MAX_BOUND;
     }
 
     @Override
     public void containerTick() {
         super.containerTick();
-        boolean active = getMenu().tile.isActive();
-        for (int field = 0; field < bounds.length; field++) {
-            TextInput input = bounds[field];
+        var active = getMenu().tile.isActive();
+        for (var field = 0; field < bounds.length; field++) {
+            var input = bounds[field];
             if (input == null)
                 continue;
 

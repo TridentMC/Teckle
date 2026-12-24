@@ -1,7 +1,6 @@
 package com.tridevmc.teckle.common.container;
 
 import com.tridevmc.teckle.common.TeckleObjects;
-import com.tridevmc.teckle.common.helper.ColourHelper;
 import com.tridevmc.teckle.common.tile.retriever.TileRetriever;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -11,11 +10,6 @@ import javax.annotation.Nullable;
 import java.util.function.IntSupplier;
 
 public class ContainerRetriever extends TeckleMenu<TileRetriever> {
-
-    public static final int NEXT_COLOUR_BUTTON = 0;
-    public static final int PREVIOUS_COLOUR_BUTTON = 1;
-    public static final int SELECTOR_BUTTON = 2;
-    public static final int MATCH_COUNT_BUTTON = 3;
 
     private final IntSupplier colour, selectorPosition, useSelector, matchCount;
 
@@ -51,20 +45,6 @@ public class ContainerRetriever extends TeckleMenu<TileRetriever> {
 
     public boolean matchCount() {
         return matchCount.getAsInt() == 1;
-    }
-
-    @Override
-    public boolean clickMenuButton(Player player, int buttonId) {
-        switch (buttonId) {
-            case NEXT_COLOUR_BUTTON, PREVIOUS_COLOUR_BUTTON ->
-                    tile.setColour(ColourHelper.cycleColour(tile.getColour(), buttonId == PREVIOUS_COLOUR_BUTTON));
-            case SELECTOR_BUTTON -> tile.setUseSelector(!tile.useSelector());
-            case MATCH_COUNT_BUTTON -> tile.setMatchCount(!tile.matchCount());
-            default -> {
-                return false;
-            }
-        }
-        return true;
     }
 
     @Override

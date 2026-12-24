@@ -17,7 +17,6 @@
 package com.tridevmc.teckle.common.container;
 
 import com.tridevmc.teckle.common.TeckleObjects;
-import com.tridevmc.teckle.common.helper.ColourHelper;
 import com.tridevmc.teckle.common.tile.TileFilter;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -27,9 +26,6 @@ import javax.annotation.Nullable;
 import java.util.function.IntSupplier;
 
 public class ContainerFilter extends TeckleMenu<TileFilter> {
-
-    public static final int NEXT_COLOUR_BUTTON = 0;
-    public static final int PREVIOUS_COLOUR_BUTTON = 1;
 
     private final IntSupplier colour;
 
@@ -50,15 +46,6 @@ public class ContainerFilter extends TeckleMenu<TileFilter> {
     @Nullable
     public DyeColor getColour() {
         return colour.getAsInt() < 0 ? null : DyeColor.byId(colour.getAsInt());
-    }
-
-    @Override
-    public boolean clickMenuButton(Player player, int buttonId) {
-        if (buttonId != NEXT_COLOUR_BUTTON && buttonId != PREVIOUS_COLOUR_BUTTON)
-            return false;
-
-        tile.setColour(ColourHelper.cycleColour(tile.colour, buttonId == PREVIOUS_COLOUR_BUTTON));
-        return true;
     }
 
     @Override
