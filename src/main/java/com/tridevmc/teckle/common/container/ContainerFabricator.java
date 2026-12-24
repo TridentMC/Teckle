@@ -19,22 +19,20 @@ package com.tridevmc.teckle.common.container;
 import com.tridevmc.teckle.common.TeckleObjects;
 import com.tridevmc.teckle.common.network.messages.clientbound.FabricatorTemplateMessage;
 import com.tridevmc.teckle.common.tile.TileFabricator;
-import net.minecraft.core.NonNullList;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public class ContainerFabricator extends TeckleMenu<TileFabricator> {
 
     private static final int GRID_SLOTS = 9;
 
-    // The template followed by its result, clients get this from the server.
-    private List<ItemStack> template = NonNullList.withSize(GRID_SLOTS + 1, ItemStack.EMPTY);
+    private List<ItemStack> sentTemplates = List.of();
+    private ItemStack sentResult = ItemStack.EMPTY;
 
     public ContainerFabricator(int containerId, Inventory inventory, TileFabricator tile) {
         super(TeckleObjects.menuFabricator.get(), containerId, inventory, tile);
@@ -61,18 +59,6 @@ public class ContainerFabricator extends TeckleMenu<TileFabricator> {
         addPlayerSlots(inventory, 84);
     }
 
-    public void setTemplate(List<ItemStack> template) {
-        this.template = template;
-    }
-
-    public ItemStack getTemplate(int index) {
-        return template.get(index);
-    }
-
-    public ItemStack getResult() {
-        return template.getLast();
-    }
-
     @Override
     public void clicked(int slotIndex, int buttonNum, ContainerInput containerInput, Player player) {
         // Set the template if an empty slot in the grid was left clicked.
@@ -94,12 +80,14 @@ public class ContainerFabricator extends TeckleMenu<TileFabricator> {
         if (!(player instanceof ServerPlayer serverPlayer))
             return;
 
-        List<ItemStack> current = new ArrayList<>(tile.getTemplates().getItems());
-        current.add(tile.getTemplateResult(serverPlayer.level()));
-        if (!ItemStack.listMatches(template, current)) {
-            template = current;
-            new FabricatorTemplateMessage(containerId, template, serverPlayer.registryAccess()).sendTo(serverPlayer);
-        }
+        var templates = List.copyOf(tile.getTemplates().getItems());
+        var result = tile.getTemplateResult(serverPlayer.level());
+        if (ItemStack.listMatches(sentTemplates, templates) && ItemStack.matches(sentResult, result))
+            return;
+
+        sentTemplates = templates;
+        sentResult = result;
+        new FabricatorTemplateMessage(tile.getBlockPos(), templates, result).sendTo(serverPlayer);
     }
 
     @Override

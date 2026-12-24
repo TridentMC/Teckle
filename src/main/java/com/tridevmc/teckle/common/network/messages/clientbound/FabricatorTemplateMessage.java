@@ -17,11 +17,9 @@
 package com.tridevmc.teckle.common.network.messages.clientbound;
 
 import com.tridevmc.compound.network.message.RegisteredMessage;
-import com.tridevmc.teckle.common.container.ContainerFabricator;
 import com.tridevmc.teckle.common.network.messages.TeckleMessage;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtOps;
+import com.tridevmc.teckle.common.tile.TileFabricator;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.LogicalSide;
@@ -35,23 +33,22 @@ import java.util.List;
 @RegisteredMessage(channel = "network", destination = LogicalSide.CLIENT)
 public class FabricatorTemplateMessage extends TeckleMessage {
 
-    public int containerId;
-    public CompoundTag data;
+    public BlockPos fabricatorPos;
+    public List<ItemStack> templates;
+    public ItemStack result;
 
     public FabricatorTemplateMessage() {
     }
 
-    public FabricatorTemplateMessage(int containerId, List<ItemStack> template, HolderLookup.Provider registries) {
-        this.containerId = containerId;
-        this.data = new CompoundTag();
-        this.data.store("template", ItemStack.OPTIONAL_CODEC.listOf(), registries.createSerializationContext(NbtOps.INSTANCE), template);
+    public FabricatorTemplateMessage(BlockPos fabricatorPos, List<ItemStack> templates, ItemStack result) {
+        this.fabricatorPos = fabricatorPos;
+        this.templates = templates;
+        this.result = result;
     }
 
     @Override
     public void handle(@Nullable Player player) {
-        if (player != null && player.containerMenu instanceof ContainerFabricator menu && menu.containerId == containerId) {
-            data.read("template", ItemStack.OPTIONAL_CODEC.listOf(), player.registryAccess().createSerializationContext(NbtOps.INSTANCE))
-                    .ifPresent(menu::setTemplate);
-        }
+        if (player != null && player.level().getBlockEntity(fabricatorPos) instanceof TileFabricator fabricator)
+            fabricator.setTemplates(templates, result);
     }
 }

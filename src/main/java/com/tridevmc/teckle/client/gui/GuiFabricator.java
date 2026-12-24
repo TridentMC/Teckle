@@ -38,7 +38,7 @@ public class GuiFabricator extends GuiTeckle<ContainerFabricator> {
             for (int i = 0; i < 9; i++) {
                 int column = i % 3;
                 int row = i / 3;
-                ItemStack template = getMenu().getTemplate(i);
+                ItemStack template = getMenu().tile.getTemplates().getItem(i);
                 if (template.isEmpty())
                     continue;
 
@@ -51,7 +51,7 @@ public class GuiFabricator extends GuiTeckle<ContainerFabricator> {
     @Override
     protected void composeWidgets(ICompositionScope panel) {
         overlay(panel, (context, x, y, hovered) -> {
-            ItemStack result = getMenu().getResult();
+            ItemStack result = getMenu().tile.getClientResult();
             if (!result.isEmpty())
                 item(result, x + 79, y + 34);
         });

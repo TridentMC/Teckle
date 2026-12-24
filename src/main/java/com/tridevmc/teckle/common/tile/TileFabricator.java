@@ -65,6 +65,8 @@ public class TileFabricator extends BlockEntity implements MenuProvider, ITickin
         }
     };
 
+    // Only used on the client, recipes are only on the server.
+    private ItemStack clientResult = ItemStack.EMPTY;
     private int cooldown = 5;
 
     public TileFabricator(BlockPos pos, BlockState state) {
@@ -85,6 +87,16 @@ public class TileFabricator extends BlockEntity implements MenuProvider, ITickin
 
     public void setTemplateSlot(int index, ItemStack stack) {
         templates.setItem(index, stack);
+    }
+
+    public void setTemplates(List<ItemStack> stacks, ItemStack result) {
+        for (int i = 0; i < stacks.size(); i++)
+            templates.setItem(i, stacks.get(i));
+        clientResult = result;
+    }
+
+    public ItemStack getClientResult() {
+        return clientResult;
     }
 
     public ItemStack getTemplateResult(ServerLevel level) {
