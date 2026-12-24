@@ -82,10 +82,11 @@ public abstract class TileNetworkMember extends BlockEntity {
             return;
         attached = true;
 
-        List<NodeContainer> containers = WorldNetworkDatabase.getNetworkDB(serverLevel).getNodeContainers(worldPosition);
-        List<WorldNetworkTile> tiles = getNetworkTiles();
-        long adopted = tiles.stream().filter(tile -> adoptFrom(containers, tile.getCapabilityFace())).count();
+        var containers = WorldNetworkDatabase.getNetworkDB(serverLevel).getNodeContainers(worldPosition);
+        var tiles = getNetworkTiles();
+        var adopted = tiles.stream().filter(tile -> adoptFrom(containers, tile.getCapabilityFace())).count();
 
+        // Not saved in a network yet, so we were just placed.
         if (adopted < tiles.size())
             getNetworkAssistant(ItemStack.class).onNodePlaced(serverLevel, worldPosition);
         serverLevel.invalidateCapabilities(worldPosition);

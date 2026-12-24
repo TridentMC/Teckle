@@ -60,22 +60,25 @@ public class AlloyRecipe implements Recipe<AlloyInput> {
      */
     @Nullable
     public int[] getConsumption(AlloyInput input) {
-        List<SizedIngredient> required = new ArrayList<>(ingredients);
-        int[] consumed = new int[input.size()];
+        var required = new ArrayList<>(ingredients);
+        var consumed = new int[input.size()];
         for (int slot = 0; slot < input.size(); slot++) {
-            ItemStack stack = input.getItem(slot);
+            var stack = input.getItem(slot);
             if (stack.isEmpty())
                 continue;
 
-            SizedIngredient match = required.stream().filter(ingredient -> ingredient.test(stack)).findFirst().orElse(null);
-            if (match == null)
-                return null;
+            var match = required.stream().filter(ingredient -> ingredient.test(stack)).findFirst();
+            if (match.isEmpty())
+                return null; // This item isn't part of the recipe.
 
-            consumed[slot] = match.count();
-            required.remove(match);
+            consumed[slot] = match.get().count();
+            required.remove(match.get());
         }
 
-        return required.isEmpty() ? consumed : null;
+        if (!required.isEmpty())
+            return null; // Some ingredients are missing.
+
+        return consumed;
     }
 
     @Override

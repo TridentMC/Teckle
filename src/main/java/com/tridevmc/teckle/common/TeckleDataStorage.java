@@ -10,7 +10,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Util;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
@@ -41,6 +40,7 @@ public class TeckleDataStorage {
     private final ServerLevel level;
     private final SavedDataStorage storage;
     private final Set<ChunkPos> changedChunks = new HashSet<>();
+    private boolean saveThisTick = false;
     private long nextSaveTime = 0;
 
     private TeckleDataStorage(ServerLevel level) {
@@ -57,15 +57,23 @@ public class TeckleDataStorage {
 
     @SubscribeEvent
     public static void onChunkSave(ChunkDataEvent.Save e) {
-        // One of our chunks is being saved, everything else has to go with it.
-        if (e.getLevel() instanceof ServerLevel level && get(level).changedChunks.contains(e.getChunk().getPos()))
-            get(level).nextSaveTime = 0;
+        if (!(e.getLevel() instanceof ServerLevel level))
+            return;
+
+        // The game is saving one of our chunks, save everything that goes with it.
+        var data = get(level);
+        if (data.changedChunks.contains(e.getChunk().getPos()))
+            data.saveThisTick = true;
     }
 
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Post e) {
-        if (e.getLevel() instanceof ServerLevel level && !level.noSave && Util.getMillis() >= get(level).nextSaveTime)
-            get(level).save();
+        if (!(e.getLevel() instanceof ServerLevel level) || level.noSave)
+            return;
+
+        var data = get(level);
+        if (data.saveThisTick || Util.getMillis() >= data.nextSaveTime)
+            data.save();
     }
 
     @SubscribeEvent
@@ -98,17 +106,29 @@ public class TeckleDataStorage {
         changedChunks.add(ChunkPos.containing(pos.west()));
     }
 
+    /**
+     * Save every changed chunk, then our networks and inventories.
+     */
     private void save() {
+        saveThisTick = false;
         nextSaveTime = Util.getMillis() + SAVE_INTERVAL;
-        ChunkMap chunkMap = level.getChunkSource().chunkMap;
-        List<ChunkPos> toSave = List.copyOf(changedChunks);
+
+        var chunksToSave = List.copyOf(changedChunks);
         changedChunks.clear();
-        for (ChunkPos chunkPos : toSave) {
-            LevelChunk chunk = level.getChunkSource().getChunkNow(chunkPos.x(), chunkPos.z());
-            // Does nothing if the chunk is already saved.
-            if (chunk != null && SAVE_CHUNK.invoke(chunkMap, true, new Object[]{chunk}))
-                NEXT_CHUNK_SAVE_TIME.get(chunkMap).put(chunkPos.pack(), nextSaveTime);
-        }
+        chunksToSave.forEach(this::saveChunk);
+
         storage.scheduleSave();
+    }
+
+    private void saveChunk(ChunkPos pos) {
+        var chunkSource = level.getChunkSource();
+        var chunk = chunkSource.getChunkNow(pos.x(), pos.z());
+        if (chunk == null)
+            return;
+
+        boolean saved = SAVE_CHUNK.invoke(chunkSource.chunkMap, true, new Object[]{chunk});
+        // Stops the game from saving the chunk again right after us.
+        if (saved)
+            NEXT_CHUNK_SAVE_TIME.get(chunkSource.chunkMap).put(pos.pack(), nextSaveTime);
     }
 }

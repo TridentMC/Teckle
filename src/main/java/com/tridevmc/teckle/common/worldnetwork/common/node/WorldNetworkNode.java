@@ -150,6 +150,13 @@ public class WorldNetworkNode {
         return this instanceof WorldNetworkEntryPoint;
     }
 
+    /**
+     * Check if travellers can start or end their path here.
+     */
+    public boolean isTerminal() {
+        return isEndpoint() || isEntrypoint();
+    }
+
     public Collection<WorldNetworkTraveller> getTravellers() {
         return (travellers.values());
     }

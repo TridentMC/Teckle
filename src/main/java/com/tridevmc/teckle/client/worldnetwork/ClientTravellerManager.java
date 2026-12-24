@@ -127,31 +127,40 @@ public class ClientTravellerManager {
      * Continue from where the traveller was drawn, the server can be a tick ahead or behind.
      */
     private static void reroute(DummyNetworkTraveller traveller) {
-        DummyNetworkTraveller old = travellers.get(traveller.getId());
+        var old = travellers.get(traveller.getId());
         if (old != null) {
-            BlockPos current = traveller.currentNode.getPosition();
-            WorldNetworkNode leavingTo = null;
-
-            if (current.equals(old.currentNode.getPosition())) {
-                traveller.travelledDistance = old.travelledDistance;
-                traveller.previousNode = old.previousNode;
-                leavingTo = old.nextNode;
-            } else if (current.equals(old.nextNode.getPosition())) {
-                traveller.travelledDistance = old.travelledDistance - 1F;
-                traveller.previousNode = old.currentNode;
-            } else if (current.equals(old.previousNode.getPosition())) {
-                traveller.travelledDistance = old.travelledDistance + 1F;
-                leavingTo = old.currentNode;
-            }
-
-            if (leavingTo != null && traveller.travelledDistance > 0.5F
-                    && !leavingTo.getPosition().equals(traveller.nextNode.getPosition())) {
-                traveller.travelledDistance = 1F - traveller.travelledDistance;
-                traveller.previousNode = leavingTo;
-            }
+            continueFrom(old, traveller);
             removeTraveller(traveller.data, true);
         }
         put(traveller);
+    }
+
+    private static void continueFrom(DummyNetworkTraveller old, DummyNetworkTraveller traveller) {
+        var current = traveller.currentNode.getPosition();
+        if (current.equals(old.currentNode.getPosition())) {
+            traveller.previousNode = old.previousNode;
+            traveller.travelledDistance = old.travelledDistance;
+            turnBack(traveller, old.nextNode);
+        } else if (current.equals(old.nextNode.getPosition())) {
+            // The server is ahead of us.
+            traveller.previousNode = old.currentNode;
+            traveller.travelledDistance = old.travelledDistance - 1F;
+        } else if (current.equals(old.previousNode.getPosition())) {
+            // The server is behind us.
+            traveller.travelledDistance = old.travelledDistance + 1F;
+            turnBack(traveller, old.currentNode);
+        }
+    }
+
+    /**
+     * Turn the traveller around if it's already past the middle, and was headed somewhere else.
+     */
+    private static void turnBack(DummyNetworkTraveller traveller, WorldNetworkNode headedTo) {
+        if (traveller.travelledDistance <= 0.5F || headedTo.getPosition().equals(traveller.nextNode.getPosition()))
+            return;
+
+        traveller.previousNode = headedTo;
+        traveller.travelledDistance = 1F - traveller.travelledDistance;
     }
 
     public static void move(CompoundTag data, WorldNetworkPath path, int pathIndex) {

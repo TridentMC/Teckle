@@ -32,6 +32,8 @@ import net.minecraft.server.level.ServerLevel;
 
 import javax.annotation.Nullable;
 import java.util.*;
+import java.util.Collection;
+import java.util.Queue;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -277,37 +279,43 @@ public class WorldNetwork implements IWorldNetwork {
     @Override
     public void validateNetwork(BlockPos removedPos) {
         // Search out from every neighbour, the ones that are still connected will meet.
-        Deque<NetworkSearch> searches = new ArrayDeque<>();
-        for (Direction direction : Direction.values()) {
-            BlockPos neighbourPos = removedPos.relative(direction);
+        var searches = new ArrayDeque<NetworkSearch>();
+        for (var direction : Direction.values()) {
+            var neighbourPos = removedPos.relative(direction);
             if (isNodePresent(neighbourPos))
                 searches.add(new NetworkSearch(neighbourPos));
         }
 
         // Take turns, the last one left keeps this network so we never have to search all of it.
         while (searches.size() > 1) {
-            NetworkSearch search = searches.remove();
-            BlockPos pos = search.remaining.poll();
-            if (pos == null) {
+            var search = searches.remove();
+            if (search.remaining.isEmpty()) {
                 split(search.found);
-                continue;
+            } else {
+                searches.add(searchNext(search, searches));
             }
-
-            for (Direction direction : Direction.values()) {
-                BlockPos offsetPos = pos.relative(direction);
-                if (search.found.contains(offsetPos) || !isConnected(pos, direction))
-                    continue;
-
-                NetworkSearch met = searches.stream().filter(other -> other.found.contains(offsetPos)).findFirst().orElse(null);
-                if (met == null) {
-                    search.add(offsetPos);
-                } else {
-                    searches.remove(met);
-                    search = search.merge(met);
-                }
-            }
-            searches.add(search);
         }
+    }
+
+    /**
+     * Search around the next position, joins any other search that it runs into.
+     */
+    private NetworkSearch searchNext(NetworkSearch search, Collection<NetworkSearch> others) {
+        var pos = search.remaining.remove();
+        for (var direction : Direction.values()) {
+            var neighbourPos = pos.relative(direction);
+            if (search.found.contains(neighbourPos) || !isConnected(pos, direction))
+                continue;
+
+            var met = others.stream().filter(other -> other.found.contains(neighbourPos)).findFirst();
+            if (met.isPresent()) {
+                others.remove(met.get());
+                search = search.merge(met.get());
+            } else {
+                search.add(neighbourPos);
+            }
+        }
+        return search;
     }
 
     private boolean isConnected(BlockPos pos, Direction direction) {
@@ -462,7 +470,7 @@ public class WorldNetwork implements IWorldNetwork {
                     WorldNetworkTraveller traveller = new WorldNetworkTraveller(new CompoundTag());
                     traveller.network = WorldNetwork.this;
                     traveller.load(travellerData);
-                    traveller.genPath(true);
+                    traveller.genPath();
                     registerTraveller(traveller, true);
                 } catch (RuntimeException e) {
                     failures++;
@@ -476,7 +484,7 @@ public class WorldNetwork implements IWorldNetwork {
 
     private static class NetworkSearch {
         private final Set<BlockPos> found = new HashSet<>();
-        private final Deque<BlockPos> remaining = new ArrayDeque<>();
+        private final Queue<BlockPos> remaining = new ArrayDeque<>();
 
         private NetworkSearch(BlockPos startAt) {
             add(startAt);

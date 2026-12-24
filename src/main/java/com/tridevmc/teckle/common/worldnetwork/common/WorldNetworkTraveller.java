@@ -160,53 +160,57 @@ public class WorldNetworkTraveller {
     }
 
     private List<EndpointData> findClosestEndpoints(PathNode root, boolean initial) {
-        Queue<PathNode> nodeQueue = new ArrayDeque<>();
-        Set<WorldNetworkNode> iteratedNodes = new ReferenceOpenHashSet<>();
-        List<EndpointData> endpoints = new ArrayList<>();
+        var nodeQueue = new ArrayDeque<PathNode>();
+        var iteratedNodes = new ReferenceOpenHashSet<WorldNetworkNode>();
+        var endpoints = new ArrayList<EndpointData>();
         EndpointData returnData = null;
 
         nodeQueue.add(root);
         iteratedNodes.add(root.realNode);
 
         while (!nodeQueue.isEmpty()) {
-            PathNode pathNode = nodeQueue.poll();
-            if (!endpoints.isEmpty() && pathNode.cost >= endpoints.get(0).cost)
+            var pathNode = nodeQueue.remove();
+            if (!endpoints.isEmpty() && pathNode.cost >= endpoints.getFirst().cost)
                 break; // Everything else is further away.
 
-            for (Direction direction : Direction.values()) {
-                Direction side = direction.getOpposite();
-                WorldNetworkNode neighbourNode = getNeighbour(pathNode.realNode, direction);
+            for (var direction : Direction.values()) {
+                var side = direction.getOpposite();
+                var neighbourNode = getNeighbour(pathNode.realNode, direction);
                 if (neighbourNode == null || iteratedNodes.contains(neighbourNode))
                     continue;
 
-                boolean isSource = source.equals(neighbourNode.getPosition());
+                var isSource = source.equals(neighbourNode.getPosition());
                 if (initial && isSource || !neighbourNode.canAcceptTraveller(this, side))
                     continue;
 
-                switch (neighbourNode) {
-                    case WorldNetworkEndpoint endpoint when !triedEndpoints.contains(new ImmutablePair<>(endpoint, side))
-                            && nodeSelector.canSelect(endpoint, side) ->
-                            endpoints.add(new EndpointData(new PathNode(pathNode, endpoint, side), side));
-                    case WorldNetworkEndpoint endpoint when isSource ->
-                            returnData = Objects.requireNonNullElse(returnData, new EndpointData(new PathNode(pathNode, endpoint, side), side));
-                    case WorldNetworkEntryPoint entryPoint when isSource ->
-                            returnData = Objects.requireNonNullElse(returnData, new EndpointData(new PathNode(pathNode, entryPoint.getEndpoint(), side), side));
-                    case WorldNetworkEndpoint _ -> {
-                    }
-                    case WorldNetworkNode node when node.canConnectTo(side) -> {
-                        nodeQueue.add(new PathNode(pathNode, node, side));
-                        iteratedNodes.add(node);
-                    }
-                    default -> {
-                    }
+                if (canDeliverTo(neighbourNode, side)) {
+                    endpoints.add(new EndpointData(new PathNode(pathNode, neighbourNode, side), side));
+                } else if (isSource && neighbourNode.isTerminal()) {
+                    if (returnData == null)
+                        returnData = getReturnData(pathNode, neighbourNode, side);
+                } else if (!neighbourNode.isEndpoint() && neighbourNode.canConnectTo(side)) {
+                    nodeQueue.add(new PathNode(pathNode, neighbourNode, side));
+                    iteratedNodes.add(neighbourNode);
                 }
             }
         }
 
+        // Nowhere to go, send it back.
         if (endpoints.isEmpty() && returnData != null)
             endpoints.add(returnData);
 
         return endpoints;
+    }
+
+    private boolean canDeliverTo(WorldNetworkNode node, Direction side) {
+        return node.isEndpoint()
+                && !triedEndpoints.contains(new ImmutablePair<>(node, side))
+                && nodeSelector.canSelect(node, side);
+    }
+
+    private EndpointData getReturnData(PathNode from, WorldNetworkNode sourceNode, Direction side) {
+        var endpoint = sourceNode instanceof WorldNetworkEntryPoint entryPoint ? entryPoint.getEndpoint() : sourceNode;
+        return new EndpointData(new PathNode(from, endpoint, side), side);
     }
 
     @Nullable
@@ -238,36 +242,35 @@ public class WorldNetworkTraveller {
         return furthest == null ? null : new EndpointData(furthest, furthest.faceFrom);
     }
 
-    public void genPath(boolean attemptReroute) {
+    public void genPath() {
+        // Past the middle of the tube, the only way to go somewhere else is back from the next node.
         boolean turnBack = travelledDistance > 0.5F;
-        PathNode cameFrom = new PathNode(null, turnBack ? nextNode : previousNode, null);
+        var cameFrom = new PathNode(null, turnBack ? nextNode : previousNode, null);
 
-        List<EndpointData> endpoints = findClosestEndpoints(new PathNode(cameFrom, currentNode, null), false);
-        EndpointData destination = endpoints.isEmpty() ? null : endpoints.get(0);
-
-        if (destination == null && attemptReroute) {
-            WorldNetworkPath lastPath = this.activePath;
+        var destination = findDestination(cameFrom);
+        if (destination == null) {
+            // Everything has been tried already, start over.
             triedEndpoints.clear();
-            genPath(false);
-
-            if (this.activePath != lastPath)
-                return;
-
-            destination = findFurthestNode(cameFrom);
+            destination = findDestination(cameFrom);
         }
-
+        if (destination == null)
+            destination = findFurthestNode(cameFrom);
         if (destination == null)
             return;
 
-        WorldNetworkPath path = WorldNetworkPath.createPath(destination);
-
-        this.previousNode = path.next();
-        this.currentNode = path.next();
-        this.nextNode = path.next();
-        this.activePath = path;
+        activePath = WorldNetworkPath.createPath(destination);
+        previousNode = activePath.next();
+        currentNode = activePath.next();
+        nextNode = activePath.next();
+        network = currentNode.getNetwork();
         if (turnBack)
-            this.travelledDistance = 1F - travelledDistance;
-        this.network = currentNode.getNetwork();
+            travelledDistance = 1F - travelledDistance;
+    }
+
+    @Nullable
+    private EndpointData findDestination(PathNode cameFrom) {
+        var endpoints = findClosestEndpoints(new PathNode(cameFrom, currentNode, null), false);
+        return endpoints.isEmpty() ? null : endpoints.getFirst();
     }
 
     /**
@@ -393,7 +396,7 @@ public class WorldNetworkTraveller {
                             currentNode.unregisterTraveller(this);
                             WorldNetworkPath lastPath = activePath;
                             travelledDistance = 1.25F;
-                            genPath(true);
+                            genPath();
                             if (activePath == lastPath)
                                 travelledDistance = -1.15F; // Wait a bit before trying again.
                             currentNode.registerTraveller(this);
@@ -408,7 +411,7 @@ public class WorldNetworkTraveller {
                     travelledDistance -= 1F;
                     previousNode = currentNode;
                     currentNode = nextNode;
-                    genPath(true);
+                    genPath();
                     currentNode.registerTraveller(this);
                     sendRegister();
                 } else {
@@ -429,7 +432,7 @@ public class WorldNetworkTraveller {
     public void quickRepath() {
         previousNode.unregisterTraveller(this);
         currentNode.unregisterTraveller(this);
-        genPath(true);
+        genPath();
         currentNode.registerTraveller(this);
 
         if (travelledDistance > 0.5F)
@@ -550,7 +553,7 @@ public class WorldNetworkTraveller {
 
         if (!network.isNodePresent(nextNode.getPosition())) {
             WorldNetworkPath lastPath = activePath;
-            genPath(true);
+            genPath();
             if (activePath != lastPath)
                 sendRegister();
             return;
