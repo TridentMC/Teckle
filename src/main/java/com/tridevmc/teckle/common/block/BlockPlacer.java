@@ -16,27 +16,19 @@
 
 package com.tridevmc.teckle.common.block;
 
+import com.tridevmc.teckle.common.tile.TilePlacer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
 
-/**
- * The deployer, never got implemented so it just lights up when powered.
- */
 public class BlockPlacer extends BlockTransposer {
 
     public BlockPlacer(Properties properties) {
-        super(properties, (pos, state) -> null);
-    }
-
-    @Override
-    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
-        return null;
+        super(properties, TilePlacer::new);
     }
 
     @Override
     protected void onPulse(Level level, BlockPos pos) {
-        //TODO
+        if (level.getBlockEntity(pos) instanceof TilePlacer placer)
+            placer.useItems();
     }
 }

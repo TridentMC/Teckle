@@ -113,6 +113,8 @@ public class TeckleMod {
                 (tile, side) -> side == null ? null : tile.getItemHandler(side));
         e.registerBlockEntity(Capabilities.Item.BLOCK, TeckleObjects.tileFabricator.get(),
                 (tile, side) -> tile.getStackHandler());
+        e.registerBlockEntity(Capabilities.Item.BLOCK, TeckleObjects.tilePlacer.get(),
+                (tile, side) -> side == tile.getFront() ? null : tile.getStackHandler());
         e.registerBlockEntity(Capabilities.Item.BLOCK, TeckleObjects.tileBeamQuarry.get(),
                 (tile, side) -> tile.getItemHandler(side));
         e.registerBlockEntity(Capabilities.Energy.BLOCK, TeckleObjects.tileBeamQuarry.get(),

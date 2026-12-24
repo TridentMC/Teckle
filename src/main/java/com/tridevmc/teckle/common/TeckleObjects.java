@@ -27,6 +27,7 @@ import com.tridevmc.teckle.common.container.ContainerAlloyFurnace;
 import com.tridevmc.teckle.common.container.ContainerBeamQuarry;
 import com.tridevmc.teckle.common.container.ContainerFabricator;
 import com.tridevmc.teckle.common.container.ContainerFilter;
+import com.tridevmc.teckle.common.container.ContainerPlacer;
 import com.tridevmc.teckle.common.container.ContainerRetriever;
 import com.tridevmc.teckle.common.container.ContainerSortingMachine;
 import com.tridevmc.teckle.common.container.TeckleMenu;
@@ -42,6 +43,7 @@ import com.tridevmc.teckle.common.tile.TileBreaker;
 import com.tridevmc.teckle.common.tile.TileFabricator;
 import com.tridevmc.teckle.common.tile.TileFilter;
 import com.tridevmc.teckle.common.tile.TileItemTube;
+import com.tridevmc.teckle.common.tile.TilePlacer;
 import com.tridevmc.teckle.common.tile.TileTransposer;
 import com.tridevmc.teckle.common.tile.retriever.TileRetriever;
 import com.tridevmc.teckle.common.tile.sortingmachine.TileSortingMachine;
@@ -144,6 +146,7 @@ public class TeckleObjects {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TileRetriever>> tileRetriever = registerTile("retriever", TileRetriever::new, blockRetriever);
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TileBeamQuarry>> tileBeamQuarry = registerTile("beamquarry", TileBeamQuarry::new, blockBeamQuarry);
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TileBreaker>> tileBreaker = registerTile("breaker", TileBreaker::new, blockBreaker);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TilePlacer>> tilePlacer = registerTile("placer", TilePlacer::new, blockPlacer);
 
     public static final DeferredHolder<MenuType<?>, MenuType<ContainerAlloyFurnace>> menuAlloyFurnace =
             registerMenu("alloyfurnace", TileAlloyFurnace.class, ContainerAlloyFurnace::new);
@@ -153,6 +156,8 @@ public class TeckleObjects {
             registerMenu("fabricator", TileFabricator.class, ContainerFabricator::new);
     public static final DeferredHolder<MenuType<?>, MenuType<ContainerFilter>> menuFilter =
             registerMenu("filter", TileFilter.class, ContainerFilter::new);
+    public static final DeferredHolder<MenuType<?>, MenuType<ContainerPlacer>> menuPlacer =
+            registerMenu("placer", TilePlacer.class, ContainerPlacer::new);
     public static final DeferredHolder<MenuType<?>, MenuType<ContainerRetriever>> menuRetriever =
             registerMenu("retriever", TileRetriever.class, ContainerRetriever::new);
     public static final DeferredHolder<MenuType<?>, MenuType<ContainerSortingMachine>> menuSortingMachine =

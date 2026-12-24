@@ -4,6 +4,7 @@ import com.tridevmc.teckle.client.gui.GuiAlloyFurnace;
 import com.tridevmc.teckle.client.gui.GuiBeamQuarry;
 import com.tridevmc.teckle.client.gui.GuiFabricator;
 import com.tridevmc.teckle.client.gui.GuiFilter;
+import com.tridevmc.teckle.client.gui.GuiPlacer;
 import com.tridevmc.teckle.client.gui.GuiRetriever;
 import com.tridevmc.teckle.client.gui.GuiSortingMachine;
 import com.tridevmc.teckle.client.render.TubeRenderer;
@@ -45,6 +46,7 @@ public class TeckleClient {
         e.register(TeckleObjects.menuBeamQuarry.get(), GuiBeamQuarry::new);
         e.register(TeckleObjects.menuFabricator.get(), GuiFabricator::new);
         e.register(TeckleObjects.menuFilter.get(), GuiFilter::new);
+        e.register(TeckleObjects.menuPlacer.get(), GuiPlacer::new);
         e.register(TeckleObjects.menuRetriever.get(), GuiRetriever::new);
         e.register(TeckleObjects.menuSortingMachine.get(), GuiSortingMachine::new);
     }
