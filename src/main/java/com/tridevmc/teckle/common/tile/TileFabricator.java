@@ -36,6 +36,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -65,6 +66,8 @@ public class TileFabricator extends BlockEntity implements MenuProvider, ITickin
         }
     };
 
+    private final RecipeManager.CachedCheck<CraftingInput, CraftingRecipe> templateRecipe =
+            RecipeManager.createCheck(RecipeType.CRAFTING);
     // Only used on the client, recipes are only on the server.
     private ItemStack clientResult = ItemStack.EMPTY;
     private int cooldown = 5;
@@ -110,7 +113,7 @@ public class TileFabricator extends BlockEntity implements MenuProvider, ITickin
         if (templateInput.isEmpty())
             return Optional.empty();
 
-        return level.recipeAccess().getRecipeFor(RecipeType.CRAFTING, templateInput, level);
+        return templateRecipe.getRecipeFor(templateInput, level);
     }
 
     @Override
