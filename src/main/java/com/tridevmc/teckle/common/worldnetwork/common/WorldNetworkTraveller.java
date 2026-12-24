@@ -16,6 +16,7 @@
 
 package com.tridevmc.teckle.common.worldnetwork.common;
 
+import com.tridevmc.teckle.api.INodeSelector;
 import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.common.network.messages.clientbound.TravellerDataMessage;
 import com.tridevmc.teckle.common.network.messages.clientbound.TravellerMoveMessage;
@@ -42,7 +43,6 @@ import org.apache.commons.lang3.tuple.ImmutablePair;
 
 import javax.annotation.Nullable;
 import java.util.*;
-import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 
 /**
@@ -63,7 +63,7 @@ public class WorldNetworkTraveller {
     protected BlockPos source = WorldNetworkNode.NONE.getPosition();
     private Tag cachedStackTag;
     private ItemStack cachedStack = ItemStack.EMPTY;
-    private BiPredicate<WorldNetworkNode, Direction> endpointPredicate = (o0, o1) -> true;
+    private INodeSelector nodeSelector = NodeSelectors.ANY;
 
     public WorldNetworkTraveller(CompoundTag data) {
         this.data = data;
@@ -132,12 +132,12 @@ public class WorldNetworkTraveller {
         return Direction.DOWN;
     }
 
-    public BiPredicate<WorldNetworkNode, Direction> getEndpointPredicate() {
-        return endpointPredicate;
+    public INodeSelector getNodeSelector() {
+        return nodeSelector;
     }
 
-    public void setEndpointPredicate(BiPredicate<WorldNetworkNode, Direction> endpointPredicate) {
-        this.endpointPredicate = endpointPredicate;
+    public void setNodeSelector(INodeSelector nodeSelector) {
+        this.nodeSelector = nodeSelector;
     }
 
     /**
@@ -185,7 +185,7 @@ public class WorldNetworkTraveller {
 
                 switch (neighbourNode) {
                     case WorldNetworkEndpoint endpoint when !triedEndpoints.contains(new ImmutablePair<>(endpoint, side))
-                            && endpointPredicate.test(endpoint, side) ->
+                            && nodeSelector.canSelect(endpoint, side) ->
                             endpoints.add(new EndpointData(new PathNode(pathNode, endpoint, side), side));
                     case WorldNetworkEndpoint endpoint when isSource ->
                             returnData = Objects.requireNonNullElse(returnData, new EndpointData(new PathNode(pathNode, endpoint, side), side));
@@ -448,6 +448,7 @@ public class WorldNetworkTraveller {
         tag.putFloat("travelled", travelledDistance);
         tag.put("data", data.copy());
         tag.store("entrypoint", BlockPos.CODEC, source);
+        tag.store("selector", NodeSelectors.CODEC, nodeSelector);
         saveNode(tag, "curnode", currentNode);
         saveNode(tag, "prevnode", previousNode);
         saveNode(tag, "nextnode", nextNode);
@@ -497,6 +498,7 @@ public class WorldNetworkTraveller {
         data = tag.getCompoundOrEmpty("data");
 
         source = tag.read("entrypoint", BlockPos.CODEC).orElse(WorldNetworkNode.NONE.getPosition());
+        nodeSelector = tag.read("selector", NodeSelectors.CODEC).orElse(NodeSelectors.ANY);
         previousNode = loadNodeOrPosition(tag, "prevnode");
         currentNode = loadNode(tag, "curnode");
         nextNode = loadNodeOrPosition(tag, "nextnode");
@@ -525,6 +527,7 @@ public class WorldNetworkTraveller {
         traveller.currentNode = currentNode;
         traveller.activePath = activePath;
         traveller.source = source;
+        traveller.nodeSelector = nodeSelector;
         traveller.nextNode = nextNode;
         traveller.previousNode = previousNode;
         traveller.travelledDistance = travelledDistance;

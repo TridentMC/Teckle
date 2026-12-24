@@ -23,7 +23,6 @@ import net.neoforged.neoforge.transfer.item.ItemResource;
 import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Map;
-import java.util.function.BiPredicate;
 
 public class NetworkTileRetrieverOutput extends NetworkTileRetrieverBase {
 
@@ -154,11 +153,10 @@ public class NetworkTileRetrieverOutput extends NetworkTileRetrieverBase {
 
         Map<String, Tag> additionalData = getColour() != null ? Map.of("colour", IntTag.valueOf(getColour().getId())) : Map.of();
 
-        BiPredicate<WorldNetworkNode, Direction> endpointPredicate = (worldNetworkNode, facing) -> worldNetworkNode.getPosition().equals(getPos()) &&
-                worldNetworkNode.getCapabilityFace() == getInputTile().getCapabilityFace();
+        RetrieverNodeSelector nodeSelector = new RetrieverNodeSelector(getPos(), getInputTile().getCapabilityFace());
 
         return getNetworkAssistant(ItemStack.class).insertData(entryPoint, insertInto,
-                stack, additionalData, endpointPredicate,
+                stack, additionalData, nodeSelector,
                 true, false).isEmpty();
     }
 

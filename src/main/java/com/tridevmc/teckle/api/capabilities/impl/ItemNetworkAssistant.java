@@ -16,6 +16,7 @@
 
 package com.tridevmc.teckle.api.capabilities.impl;
 
+import com.tridevmc.teckle.api.INodeSelector;
 import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.api.capabilities.CapabilityWorldNetworkTile;
 import com.tridevmc.teckle.api.capabilities.IWorldNetworkAssistant;
@@ -44,7 +45,6 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.BiPredicate;
 
 /**
  * The network assistant for the teckle item worldnetwork.
@@ -235,7 +235,7 @@ public class ItemNetworkAssistant implements IWorldNetworkAssistant<ItemStack> {
     @Override
     public ItemStack insertData(@Nullable WorldNetworkEntryPoint entryPoint, BlockPos insertInto, ItemStack insertData,
                                 Map<String, Tag> additionalData,
-                                BiPredicate<WorldNetworkNode, Direction> endpointPredicate,
+                                INodeSelector nodeSelector,
                                 boolean networksInsertionOnly, boolean simulate) {
         if (entryPoint == null || insertData.isEmpty())
             return insertData.copy();
@@ -251,7 +251,7 @@ public class ItemNetworkAssistant implements IWorldNetworkAssistant<ItemStack> {
             CompoundTag data = new CompoundTag();
             WorldNetworkTraveller.setStack(data, insertData, network.getLevel().registryAccess());
             additionalData.forEach(data::put);
-            WorldNetworkTraveller traveller = entryPoint.addTraveller(data, !simulate, endpointPredicate);
+            WorldNetworkTraveller traveller = entryPoint.addTraveller(data, !simulate, nodeSelector);
 
             if (traveller == WorldNetworkTraveller.NONE) {
                 if (networksInsertionOnly)

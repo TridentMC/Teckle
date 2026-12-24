@@ -16,15 +16,15 @@
 
 package com.tridevmc.teckle.common.worldnetwork.common.node;
 
+import com.tridevmc.teckle.api.INodeSelector;
 import com.tridevmc.teckle.api.IWorldNetwork;
 import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
 import com.tridevmc.teckle.common.network.messages.clientbound.TravellerDataMessage;
+import com.tridevmc.teckle.common.worldnetwork.common.NodeSelectors;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkTraveller;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
-
-import java.util.function.BiPredicate;
 
 /**
  * A node used to add travellers to a network, handles initial endpoint finding, as well as finding new endpoints when one fails.
@@ -58,12 +58,12 @@ public class WorldNetworkEntryPoint extends WorldNetworkNode {
     }
 
     public WorldNetworkTraveller addTraveller(CompoundTag data, boolean send) {
-        return addTraveller(data, send, (node, face) -> true);
+        return addTraveller(data, send, NodeSelectors.ANY);
     }
 
-    public WorldNetworkTraveller addTraveller(CompoundTag data, boolean send, BiPredicate<WorldNetworkNode, Direction> endpointPredicate) {
+    public WorldNetworkTraveller addTraveller(CompoundTag data, boolean send, INodeSelector nodeSelector) {
         WorldNetworkTraveller traveller = new WorldNetworkTraveller(this, data);
-        traveller.setEndpointPredicate(endpointPredicate);
+        traveller.setNodeSelector(nodeSelector);
 
         if (traveller.genInitialPath(this)) {
             getNetwork().registerTraveller(traveller, false);

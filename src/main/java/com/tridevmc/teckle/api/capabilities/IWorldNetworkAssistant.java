@@ -16,16 +16,15 @@
 
 package com.tridevmc.teckle.api.capabilities;
 
+import com.tridevmc.teckle.api.INodeSelector;
+import com.tridevmc.teckle.common.worldnetwork.common.NodeSelectors;
 import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkEntryPoint;
-import com.tridevmc.teckle.common.worldnetwork.common.node.WorldNetworkNode;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 
 import javax.annotation.Nullable;
 import java.util.Map;
-import java.util.function.BiPredicate;
 
 /**
  * Primarily used to allow mods to interact with worldnetworks.
@@ -64,7 +63,7 @@ public interface IWorldNetworkAssistant<T> {
     void onNodeBroken(ServerLevel level, BlockPos pos);
 
     default T insertData(@Nullable WorldNetworkEntryPoint entryPoint, BlockPos insertInto, T insertData, Map<String, Tag> additionalData, boolean networksInsertionOnly, boolean simulate) {
-        return insertData(entryPoint, insertInto, insertData, additionalData, (node, face) -> true, networksInsertionOnly, simulate);
+        return insertData(entryPoint, insertInto, insertData, additionalData, NodeSelectors.ANY, networksInsertionOnly, simulate);
     }
 
     /**
@@ -73,9 +72,10 @@ public interface IWorldNetworkAssistant<T> {
      * @param entryPoint            the entry point node this data is coming from.
      * @param insertInto            the position we're trying to insert into.
      * @param insertData            the data we're inserting.
+     * @param nodeSelector          decides which nodes the data can go to.
      * @param networksInsertionOnly
      * @param simulate
      * @return the remaining data that was not inserted.
      */
-    T insertData(@Nullable WorldNetworkEntryPoint entryPoint, BlockPos insertInto, T insertData, Map<String, Tag> additionalData, BiPredicate<WorldNetworkNode, Direction> endpointPredicate, boolean networksInsertionOnly, boolean simulate);
+    T insertData(@Nullable WorldNetworkEntryPoint entryPoint, BlockPos insertInto, T insertData, Map<String, Tag> additionalData, INodeSelector nodeSelector, boolean networksInsertionOnly, boolean simulate);
 }
