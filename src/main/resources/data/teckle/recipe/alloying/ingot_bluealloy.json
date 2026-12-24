@@ -1,0 +1,26 @@
+{
+  "type": "teckle:alloying",
+  "ingredients": [
+    {
+      "ingredient": "#c:ingots/silver",
+      "count": 1
+    },
+    {
+      "ingredient": "#c:dusts/nikolite",
+      "count": 4
+    }
+  ],
+  "result": {
+    "id": "teckle:ingot_bluealloy",
+    "count": 4
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:not",
+      "value": {
+        "type": "neoforge:tag_empty",
+        "tag": "c:ingots/silver"
+      }
+    }
+  ]
+}

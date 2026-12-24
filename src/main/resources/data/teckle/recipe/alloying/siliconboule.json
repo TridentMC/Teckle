@@ -1,0 +1,17 @@
+{
+  "type": "teckle:alloying",
+  "ingredients": [
+    {
+      "ingredient": "#c:sands",
+      "count": 8
+    },
+    {
+      "ingredient": "minecraft:coal",
+      "count": 8
+    }
+  ],
+  "result": {
+    "id": "teckle:siliconboule",
+    "count": 1
+  }
+}

@@ -1,57 +1,27 @@
 ext {
-    group = 'com.elytradev'
-    projectName = 'Teckle'
+    group = 'com.tridevmc'
+    projectPackage = 'com.tridevmc.teckle'
+    projectName = 'teckle'
 
     useElytraVersionFormat = true
-    version = '0.6'
+    version = '1.0'
 
-    concreteVersion = '0.3.3-SNAPSHOT'
-    concreteModules = ['all']
+    compoundVersion = '2.1.2-SNAPSHOT'
+    compoundModules = ['all']
 
-    coremod = null
-    miniVersion = null
+    minecraftVersion = "26.3"
+    minecraftVersionRange = "[26.3,26.4)"
 
-    language = 'java'
+    mappingsChannel = "official"
+    mappingsMinecraftVersion = "26.3"
+    mappingsVersion = "2024.12.22"
 
-    forge = '1.12.2-14.23.4.2747'
-    mappings = 'snapshot_20180814'
-
-    enforceLicenseHeaders = false
-    verbose = false
+    neoForgeVersion = "26.3.0.119"
+    neoForgeVersionRange = "[26.3.0.119,26.4)"
+    loaderVersionRange = "[2,)"
 }
 
 if (!ext.early) {
     repositories {
-        maven {
-            // Primary JEI Maven
-            name = "Progwml6 maven"
-            url = "http://dvs1.progwml6.com/files/maven"
-        }
-        maven {
-            // Fallback JEI Maven
-            name = "ModMaven"
-            url = "modmaven.k-4u.nl"
-        }
-        maven {
-            // MCMP Maven
-            url "http://maven.amadornes.com/"
-        }
-        maven {
-            // CraftTweaker2 Maven
-            name "Jared"
-            url "http://maven.blamejared.com/"
-        }
-    }
-
-    dependencies {
-        // JEI
-        deobfCompile "mezz.jei:jei_${mc_version}:${jei_version}:api"
-        runtime "mezz.jei:jei_${mc_version}:${jei_version}"
-
-        // MCMP
-        deobfCompile "MCMultiPart2:MCMultiPart-exp:${mcmp_version}"
-
-        // CraftTweaker
-        compile "CraftTweaker2:CraftTweaker2-MC1120-Main:${ct_version}"
     }
 }

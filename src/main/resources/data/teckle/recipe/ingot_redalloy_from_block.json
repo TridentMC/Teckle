@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "teckle:compacted_redalloy"
+  ],
+  "result": {
+    "id": "teckle:ingot_redalloy",
+    "count": 9
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "teckle:compacted_bluealloy"
+  ],
+  "result": {
+    "id": "teckle:ingot_bluealloy",
+    "count": 9
+  }
+}

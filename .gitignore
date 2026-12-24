@@ -1,12 +1,38 @@
-build/
-.gradle/
+# Compiled nonsense that does not belong in *source* control
+/build
+/bin
+/.gradle
+/minecraft
+/out
+/run
+/runs
+/logs
+
+# IDE nonsense that could go in source control but really shouldn't
+.classpath
+.project
+.metadata
+.settings
+*.launch
 *.iml
+.idea
 *.ipr
 *.iws
-.idea/
-out/
-run/
-src/main/resources/assets/teckle/textures/blocks/clrref/
-src/main/java/mcmultipart/
-src/main/resources/assets/mcmultiparttest/
-minecraft/
+.fleet
+
+# Sekrit files
+private.properties
+
+# Files from bad operating systems :^)
+Thumbs.db
+.DS_Store
+
+
+# Local tool artifacts
+__pycache__/
+*.py[cod]
+*.blend
+*.blend1
+*.zip
+
+/tooling/blender/rotation_reports/

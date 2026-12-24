@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "CCC",
+    "WPW",
+    "CRC"
+  ],
+  "key": {
+    "C": "#c:cobblestones",
+    "W": "#minecraft:planks",
+    "P": "minecraft:piston",
+    "R": "#c:dusts/redstone"
+  },
+  "result": {
+    "id": "teckle:transposer"
+  }
+}

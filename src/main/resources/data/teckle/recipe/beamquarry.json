@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "OWO",
+    "IXI",
+    "OWO"
+  ],
+  "key": {
+    "O": "#c:storage_blocks/blue_alloy",
+    "W": "#c:storage_blocks/red_alloy",
+    "X": "minecraft:diamond_pickaxe",
+    "I": "#c:ingots/brass"
+  },
+  "result": {
+    "id": "teckle:beamquarry"
+  }
+}

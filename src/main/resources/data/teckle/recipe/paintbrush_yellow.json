@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "D  ",
+    " W ",
+    "  S"
+  ],
+  "key": {
+    "D": "#c:dyes/yellow",
+    "W": "minecraft:white_wool",
+    "S": "#c:rods/wooden"
+  },
+  "result": {
+    "id": "teckle:paintbrush_yellow"
+  }
+}
