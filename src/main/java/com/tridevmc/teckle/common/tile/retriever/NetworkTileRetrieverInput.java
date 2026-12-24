@@ -15,13 +15,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.Map;
+import java.util.function.Predicate;
 
 public class NetworkTileRetrieverInput extends NetworkTileRetrieverBase {
-
-    // Sorted by distance, closest first.
-    private final List<PathNode> sourceNodes = new ArrayList<>();
-    private boolean sourcesOutdated = true;
 
     public NetworkTileRetrieverInput(Level level, BlockPos pos, Direction face) {
         super(level, pos, face);
@@ -32,41 +30,26 @@ public class NetworkTileRetrieverInput extends NetworkTileRetrieverBase {
         return new RetrieverEndpoint(network, pos, getCapabilityFace());
     }
 
-    @Override
-    public void setNode(WorldNetworkNode node) {
-        super.setNode(node);
-        sourcesOutdated = true;
-    }
-
-    @Override
-    public List<PathNode> getSourceNodes() {
-        if (sourcesOutdated && getNode() != null) {
-            sourcesOutdated = false;
-            findSources();
-        }
-        return sourceNodes;
-    }
-
-    private void findSources() {
-        sourceNodes.clear();
-        Queue<PathNode> nodeQueue = new ArrayDeque<>();
-        Set<WorldNetworkNode> iteratedNodes = new ReferenceOpenHashSet<>();
+    public void searchSources(Predicate<PathNode> useSource) {
+        var nodeQueue = new ArrayDeque<PathNode>();
+        var iteratedNodes = new ReferenceOpenHashSet<WorldNetworkNode>();
         nodeQueue.add(new PathNode(null, getNode(), null));
         iteratedNodes.add(getNode());
 
         while (!nodeQueue.isEmpty()) {
-            PathNode pathNode = nodeQueue.poll();
-
-            for (Direction direction : Direction.values()) {
-                Direction side = direction.getOpposite();
-                WorldNetworkNode neighbourNode = pathNode.realNode.getNeighbour(direction);
+            var pathNode = nodeQueue.remove();
+            for (var direction : Direction.values()) {
+                var side = direction.getOpposite();
+                var neighbourNode = pathNode.realNode.getNeighbour(direction);
                 if (neighbourNode == null || iteratedNodes.contains(neighbourNode))
                     continue;
 
+                var neighbour = new PathNode(pathNode, neighbourNode, side);
                 if (neighbourNode.isEndpoint()) {
-                    sourceNodes.add(new PathNode(pathNode, neighbourNode, side));
+                    if (useSource.test(neighbour))
+                        return;
                 } else if (neighbourNode.canConnectTo(side)) {
-                    nodeQueue.add(new PathNode(pathNode, neighbourNode, side));
+                    nodeQueue.add(neighbour);
                     iteratedNodes.add(neighbourNode);
                 }
             }
@@ -79,7 +62,8 @@ public class NetworkTileRetrieverInput extends NetworkTileRetrieverBase {
     }
 
     private boolean isSource(BlockPos pos) {
-        return getSourceNodes().stream().anyMatch(pN -> pN.realNode.getPosition().equals(pos));
+        return !pos.equals(getPos()) && getNode().getNetwork().getNodeContainersAtPosition(pos).stream()
+                .anyMatch(container -> container.getNode().isEndpoint());
     }
 
     @Override
@@ -92,21 +76,6 @@ public class NetworkTileRetrieverInput extends NetworkTileRetrieverBase {
         }
 
         return super.getCapabilityFace();
-    }
-
-    @Override
-    public boolean listenToNetworkChange() {
-        return true;
-    }
-
-    @Override
-    public void onNodeAdded(WorldNetworkNode addedNode) {
-        sourcesOutdated = true;
-    }
-
-    @Override
-    public void onNodeRemoved(WorldNetworkNode removedNode) {
-        sourcesOutdated = true;
     }
 
     @Override

@@ -5,7 +5,6 @@ import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerEntry;
 import com.tridevmc.teckle.common.tile.inv.pool.AdvancedStackHandlerPool;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkDatabase;
 import com.tridevmc.teckle.common.worldnetwork.common.node.NodeContainer;
-import com.tridevmc.teckle.common.worldnetwork.common.pathing.PathNode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.UUIDUtil;
@@ -15,7 +14,6 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.Level;
 
 import javax.annotation.Nullable;
-import java.util.List;
 import java.util.UUID;
 
 public abstract class NetworkTileRetrieverBase extends WorldNetworkTile {
@@ -27,10 +25,6 @@ public abstract class NetworkTileRetrieverBase extends WorldNetworkTile {
 
     public NetworkTileRetrieverBase(Level level, BlockPos pos, Direction face) {
         super(level, pos, face);
-    }
-
-    public List<PathNode> getSourceNodes() {
-        return getInputTile().getSourceNodes();
     }
 
     public void setOtherTile(NetworkTileRetrieverBase otherTile) {

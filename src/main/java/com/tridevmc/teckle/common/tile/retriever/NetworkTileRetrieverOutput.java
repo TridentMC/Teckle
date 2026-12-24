@@ -21,7 +21,6 @@ import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 
 import javax.annotation.Nullable;
-import java.util.List;
 import java.util.Map;
 
 public class NetworkTileRetrieverOutput extends NetworkTileRetrieverBase {
@@ -119,30 +118,32 @@ public class NetworkTileRetrieverOutput extends NetworkTileRetrieverBase {
     }
 
     public void onPulse() {
+        getInputTile().searchSources(this::pullFrom);
+    }
+
+    private boolean pullFrom(PathNode node) {
+        ResourceHandler<ItemResource> nodeItemHandler = ItemHandlers.get(getLevel(), node.realNode.getPosition(), node.faceFrom);
+        if (nodeItemHandler == null)
+            return false;
+
         ItemStack filterItem = getFilterItem();
         int countToExtract = filterItem.isEmpty() || !matchCount ? 64 : filterItem.getCount();
 
-        for (PathNode node : List.copyOf(getSourceNodes())) {
-            ResourceHandler<ItemResource> nodeItemHandler = ItemHandlers.get(getLevel(), node.realNode.getPosition(), node.faceFrom);
-            if (nodeItemHandler == null)
+        for (int slot = 0; slot < nodeItemHandler.size(); slot++) {
+            ItemStack testExtraction = ItemHandlers.extract(nodeItemHandler, slot, countToExtract, true);
+            if (testExtraction.isEmpty())
                 continue;
 
-            for (int slot = 0; slot < nodeItemHandler.size(); slot++) {
-                ItemStack testExtraction = ItemHandlers.extract(nodeItemHandler, slot, countToExtract, true);
-                if (testExtraction.isEmpty())
-                    continue;
+            if (filterItem.isEmpty() || ItemStack.isSameItemSameComponents(testExtraction, filterItem)) {
+                if (!sendFrom(node, testExtraction))
+                    return false;
 
-                if (filterItem.isEmpty() || ItemStack.isSameItemSameComponents(testExtraction, filterItem)) {
-                    if (sendFrom(node, testExtraction)) {
-                        ItemHandlers.extract(nodeItemHandler, slot, countToExtract, false);
-                        incrementSelector();
-                        return;
-                    }
-                    // No route from here, try the next source.
-                    break;
-                }
+                ItemHandlers.extract(nodeItemHandler, slot, countToExtract, false);
+                incrementSelector();
+                return true;
             }
         }
+        return false;
     }
 
     private boolean sendFrom(PathNode source, ItemStack stack) {
