@@ -18,7 +18,6 @@ package com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode;
 
 import com.tridevmc.teckle.common.tile.sortingmachine.TileSortingMachine;
 import net.minecraft.nbt.CompoundTag;
-import org.joml.Vector2i;
 
 import java.util.List;
 import java.util.function.Supplier;
@@ -34,15 +33,13 @@ public abstract class PullMode {
     public static final int SINGLE_SWEEP = 1;
     public static final int AUTOMATIC = 2;
 
-    private final int id, x, y;
+    private final int id;
     private final String unlocalizedName;
 
     private boolean paused;
 
-    public PullMode(int id, int x, int y, String unlocalizedName) {
+    public PullMode(int id, String unlocalizedName) {
         this.id = id;
-        this.x = x;
-        this.y = y;
         this.unlocalizedName = unlocalizedName;
     }
 
@@ -56,10 +53,6 @@ public abstract class PullMode {
 
     public String getTranslationKey() {
         return unlocalizedName;
-    }
-
-    public Vector2i textureOffset() {
-        return new Vector2i(x, y);
     }
 
     public boolean isPaused() {

@@ -1,10 +1,17 @@
 package com.tridevmc.teckle.client.gui;
 
+import com.tridevmc.compound.ui.element.Column;
+import com.tridevmc.compound.ui.element.Grid;
+import com.tridevmc.compound.ui.element.Row;
+import com.tridevmc.compound.ui.element.Spacer;
+import com.tridevmc.compound.ui.layout.Alignment;
 import com.tridevmc.compound.ui.scope.ICompositionScope;
-import com.tridevmc.teckle.client.gui.base.GuiTeckle;
-import com.tridevmc.teckle.client.gui.element.ColourPicker;
+import com.tridevmc.compound.ui.screen.ComposedUIContainer;
+import com.tridevmc.teckle.client.gui.element.ColourButton;
 import com.tridevmc.teckle.client.gui.element.IconButton;
-import com.tridevmc.teckle.client.gui.element.SelectorHighlight;
+import com.tridevmc.teckle.client.gui.element.MachinePanel;
+import com.tridevmc.teckle.client.gui.element.MachineSlot;
+import com.tridevmc.teckle.client.gui.element.Selector;
 import com.tridevmc.teckle.common.container.ContainerRetriever;
 import com.tridevmc.teckle.common.helper.ColourHelper;
 import com.tridevmc.teckle.common.network.messages.serverbound.RetrieverColourChangeMessage;
@@ -13,38 +20,47 @@ import com.tridevmc.teckle.common.network.messages.serverbound.RetrieverSelector
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
-import java.util.function.BooleanSupplier;
-
-public class GuiRetriever extends GuiTeckle<ContainerRetriever> {
+public class GuiRetriever extends ComposedUIContainer<ContainerRetriever> {
 
     public GuiRetriever(ContainerRetriever menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, "retriever", 166);
+        super(menu, inventory, title);
     }
 
     @Override
-    protected void composeWidgets(ICompositionScope panel) {
-        for (var i = 0; i < 9; i++) {
-            var slot = i;
-            add(panel, 61 + i % 3 * 18, 16 + i / 3 * 18, 18, 18, new SelectorHighlight(sprite(176, 57, 18, 18),
-                    () -> getMenu().useSelector() && getMenu().getSelectorPosition() == slot));
-        }
+    protected void compose(ICompositionScope scope) {
+        scope.e(new MachinePanel(getMenu(), 166), panel -> panel.fillSlot(MachinePanel.CONTENT_SLOT, this::composeMachine));
+    }
 
-        add(panel, 115, 61, 9, 9, new ColourPicker(() -> sprite(176, 0, 9, 9), sprite(186, 1, 7, 7),
-                getMenu()::getColour, () -> null, this::cycleColour));
-        add(panel, 45, 38, 16, 16, toggle(41, getMenu()::matchCount, "matchcount", "ignorecount",
-                () -> new RetrieverMatchCountMessage(getTilePos(), !getMenu().matchCount()).sendToServer()));
-        add(panel, 45, 54, 16, 16, toggle(25, getMenu()::useSelector, "selector", "noselector",
-                () -> new RetrieverSelectorModeChangeMessage(getTilePos(), !getMenu().useSelector()).sendToServer()));
+    private void composeMachine(ICompositionScope scope) {
+        scope.e(new Row(), row -> {
+            row.layout().margin(0, 16, 0, 0).verticalAlignment(Alignment.BOTTOM_CENTER);
+            row.e(new Column(), this::composeModes);
+            row.e(new Grid(3), this::composeFilter);
+            row.e(new ColourButton(9, 9, getMenu()::getColour, () -> "widget/colour/none", () -> null, this::cycleColour));
+            // Keeps the slots in the middle.
+            row.e(new Spacer(7, 0));
+        });
+    }
+
+    private void composeModes(ICompositionScope scope) {
+        scope.e(new IconButton(() -> getMenu().matchCount() ? "retrievermode.matchcount" : "retrievermode.ignorecount",
+                () -> new RetrieverMatchCountMessage(getMenu().tile.getBlockPos(), !getMenu().matchCount()).sendToServer()));
+        scope.e(new IconButton(() -> getMenu().useSelector() ? "retrievermode.selector" : "retrievermode.noselector",
+                () -> new RetrieverSelectorModeChangeMessage(getMenu().tile.getBlockPos(), !getMenu().useSelector()).sendToServer()));
+    }
+
+    private void composeFilter(ICompositionScope scope) {
+        for (var slot : getMenu().getMachineSlots()) {
+            scope.e(new MachineSlot(slot, overlay -> overlay.e(new Selector(18, 18, () -> isSelected(slot.index)))));
+        }
+    }
+
+    private boolean isSelected(int slot) {
+        return getMenu().useSelector() && getMenu().getSelectorPosition() == slot;
     }
 
     private void cycleColour(boolean reverse) {
         var colour = ColourHelper.cycleColour(getMenu().getColour(), reverse);
-        new RetrieverColourChangeMessage(getTilePos(), colour).sendToServer();
-    }
-
-    private IconButton toggle(int iconV, BooleanSupplier enabled, String enabledKey, String disabledKey, Runnable onPress) {
-        return new IconButton(sprite(176, 9, 16, 16), sprite(192, 9, 16, 16),
-                () -> sprite(enabled.getAsBoolean() ? 192 : 176, iconV, 16, 16),
-                () -> describe("retrievermode." + (enabled.getAsBoolean() ? enabledKey : disabledKey)), onPress);
+        new RetrieverColourChangeMessage(getMenu().tile.getBlockPos(), colour).sendToServer();
     }
 }

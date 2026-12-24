@@ -16,12 +16,20 @@
 
 package com.tridevmc.teckle.client.gui;
 
+import com.tridevmc.compound.ui.element.Column;
+import com.tridevmc.compound.ui.element.Grid;
+import com.tridevmc.compound.ui.element.Row;
+import com.tridevmc.compound.ui.element.Sprite;
+import com.tridevmc.compound.ui.element.Stack;
+import com.tridevmc.compound.ui.layout.Alignment;
 import com.tridevmc.compound.ui.scope.ICompositionScope;
-import com.tridevmc.compound.ui.sprite.IScreenSprite;
-import com.tridevmc.teckle.client.gui.base.GuiTeckle;
-import com.tridevmc.teckle.client.gui.element.ColourPicker;
+import com.tridevmc.compound.ui.screen.ComposedUIContainer;
+import com.tridevmc.teckle.client.gui.element.ColourButton;
 import com.tridevmc.teckle.client.gui.element.IconButton;
-import com.tridevmc.teckle.client.gui.element.SelectorHighlight;
+import com.tridevmc.teckle.client.gui.element.MachinePanel;
+import com.tridevmc.teckle.client.gui.element.Selector;
+import com.tridevmc.teckle.client.gui.element.SlotGrid;
+import com.tridevmc.teckle.client.gui.element.TeckleSprites;
 import com.tridevmc.teckle.common.container.ContainerSortingMachine;
 import com.tridevmc.teckle.common.helper.ColourHelper;
 import com.tridevmc.teckle.common.network.messages.serverbound.SortingMachineColourChangeMessage;
@@ -32,48 +40,62 @@ import com.tridevmc.teckle.common.tile.sortingmachine.TileSortingMachine.Default
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.pullmode.PullMode;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode.SortMode;
 import com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode.SortModeType;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
-import java.util.function.Supplier;
-
-public class GuiSortingMachine extends GuiTeckle<ContainerSortingMachine> {
+public class GuiSortingMachine extends ComposedUIContainer<ContainerSortingMachine> {
 
     public GuiSortingMachine(ContainerSortingMachine menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, "sortingmachine", 242);
+        super(menu, inventory, title);
     }
 
     @Override
-    protected void composeWidgets(ICompositionScope panel) {
-        for (var i = 0; i < 8; i++) {
-            add(panel, 10 + (i & 3) * 40, i > 3 ? 123 : 61, 36, 5, compartmentColour(i));
-        }
-        // Draw over the items and colour pickers.
-        for (var i = 0; i < 8; i++) {
-            var compartment = i;
-            add(panel, 8 + (i & 3) * 40, i > 3 ? 65 : 5, 40, 57, new SelectorHighlight(sprite(176, 90, 40, 57),
-                    () -> getMenu().getSelectorPosition() == compartment));
-        }
-
-        add(panel, 10, 134, 16, 16, modeButton(this::getSortTypeIcon,
-                () -> title(getMenu().getSortMode().type.getTranslationKey()), this::cycleSortType));
-        add(panel, 40, 134, 16, 16, modeButton(this::getSortModeIcon,
-                () -> describe(getMenu().getSortMode().getTranslationKey()), this::cycleSortMode));
-        add(panel, 64, 137, 9, 9, new ColourPicker(this::getRouteFrame, sprite(231, 1, 7, 7),
-                () -> getMenu().getDefaultRoute().getColour(),
-                () -> title(getMenu().getDefaultRoute().getName()), this::cycleDefaultRoute));
-        if (getMenu().tile.getSource() != null) {
-            add(panel, 150, 130, 16, 16, modeButton(this::getPullModeIcon,
-                    () -> describe(getMenu().getPullMode().getTranslationKey()), this::cyclePullMode));
-        }
+    protected void compose(ICompositionScope scope) {
+        scope.e(new MachinePanel(getMenu(), 242), panel -> panel.fillSlot(MachinePanel.CONTENT_SLOT, this::composeMachine));
     }
 
-    private ColourPicker compartmentColour(int compartment) {
-        return new ColourPicker(() -> sprite(176, 5, 36, 5), sprite(177, 1, 34, 3),
-                () -> getMenu().getColour(compartment), () -> getColourName(compartment), reverse -> {
-            var colour = ColourHelper.cycleColour(getMenu().getColour(compartment), reverse);
-            new SortingMachineColourChangeMessage(getTilePos(), compartment, colour).sendToServer();
+    private void composeMachine(ICompositionScope scope) {
+        scope.e(new Column(), column -> {
+            column.layout().margin(0, 5, 0, 0);
+            column.e(new Grid(4, 0, 1), compartments -> {
+                for (var i = 0; i < 8; i++) {
+                    composeCompartment(compartments, i);
+                }
+            });
+            column.e(new Row(), modes -> {
+                modes.layout().margin(2, 2, 0, 0).verticalAlignment(Alignment.BOTTOM_CENTER);
+                composeModes(modes);
+            });
         });
+    }
+
+    private void composeCompartment(ICompositionScope scope, int compartment) {
+        var slots = getMenu().getMachineSlots().subList(compartment * 6, compartment * 6 + 6);
+        scope.e(new Stack(), stack -> {
+            stack.layout().fixedSize(40, 61);
+            stack.e(new Selector(40, 57, () -> getMenu().getSelectorPosition() == compartment));
+            stack.e(new Column(), column -> {
+                column.layout().margin(2, 2, 2, 0);
+                column.e(new SlotGrid(slots, 2));
+                column.e(new ColourButton(36, 5, () -> getMenu().getColour(compartment), () -> "widget/colour/none_wide",
+                        () -> getColourName(compartment), reverse -> cycleColour(compartment, reverse)));
+            });
+        });
+    }
+
+    private void composeModes(ICompositionScope scope) {
+        scope.e(new IconButton(() -> getMenu().getSortMode().type.getTranslationKey(), this::cycleSortType));
+        scope.e(new Sprite(TeckleSprites.get("sortingmachine/arrow")), arrow -> arrow.layout().fixedSize(10, 10).margin(2, 0, 2, 3));
+        scope.e(new IconButton(() -> getMenu().getSortMode().getTranslationKey(), this::cycleSortMode));
+        scope.e(new ColourButton(9, 9, () -> getMenu().getDefaultRoute().getColour(),
+                () -> getMenu().getDefaultRoute().isBlocked() ? "widget/colour/blocked" : "widget/colour/none",
+                () -> Component.translatable(getMenu().getDefaultRoute().getName()).withStyle(ChatFormatting.BOLD),
+                this::cycleDefaultRoute), route -> route.layout().margin(8, 0, 77, 4));
+        if (getMenu().tile.getSource() != null) {
+            scope.e(new IconButton(() -> getMenu().getPullMode().getTranslationKey(), this::cyclePullMode),
+                    button -> button.layout().margin(0, 0, 0, 4));
+        }
     }
 
     private Component getColourName(int compartment) {
@@ -82,50 +104,27 @@ public class GuiSortingMachine extends GuiTeckle<ContainerSortingMachine> {
                 : "item.minecraft.firework_star." + colour.getName());
     }
 
-    private IconButton modeButton(Supplier<IScreenSprite> icon, Supplier<Component> tooltip, Runnable onPress) {
-        return new IconButton(sprite(176, 10, 16, 16), sprite(192, 10, 16, 16), icon, tooltip, onPress);
-    }
-
-    private IScreenSprite getSortTypeIcon() {
-        var icon = getMenu().getSortMode().getSortModeType().textureOffset();
-        return sprite(icon.x, icon.y, 16, 16);
-    }
-
-    private IScreenSprite getSortModeIcon() {
-        var mode = getMenu().getSortMode();
-        var icon = mode.getSortModeType().textureOffset();
-        var offset = mode.type == SortModeType.SLOT ? (mode.getID() - 2) * 16 : mode.getID() * 16 + 16;
-        return sprite(icon.x, icon.y + offset, 16, 16);
-    }
-
-    private IScreenSprite getPullModeIcon() {
-        var icon = getMenu().getPullMode().textureOffset();
-        return sprite(icon.x, icon.y, 16, 16);
-    }
-
-    private IScreenSprite getRouteFrame() {
-        var route = getMenu().getDefaultRoute();
-        if (route.isColoured())
-            return sprite(230, 0, 9, 9);
-        return sprite(route.isBlocked() ? 221 : 212, 0, 9, 9);
+    private void cycleColour(int compartment, boolean reverse) {
+        var colour = ColourHelper.cycleColour(getMenu().getColour(compartment), reverse);
+        new SortingMachineColourChangeMessage(getMenu().tile.getBlockPos(), compartment, colour).sendToServer();
     }
 
     private void cycleSortType() {
         var type = getMenu().getSortMode().type == SortModeType.COMPARTMENT ? SortModeType.SLOT : SortModeType.COMPARTMENT;
-        new SortingMachineSortModeChangeMessage(getTilePos(), SortMode.create(type.getDefaultMode())).sendToServer();
+        new SortingMachineSortModeChangeMessage(getMenu().tile.getBlockPos(), SortMode.create(type.getDefaultMode())).sendToServer();
     }
 
     private void cycleSortMode() {
         var type = getMenu().getSortMode().type;
         var mode = getMenu().getSortMode().getID();
-        new SortingMachineSortModeChangeMessage(getTilePos(),
+        new SortingMachineSortModeChangeMessage(getMenu().tile.getBlockPos(),
                 SortMode.create(mode < type.maxID() ? mode + 1 : type.minID())).sendToServer();
     }
 
     private void cycleDefaultRoute(boolean reverse) {
         var routes = DefaultRoute.values().length;
         var route = (getMenu().getDefaultRoute().getMetadata() + (reverse ? routes - 1 : 1)) % routes;
-        new SortingMachineDefaultRouteChangeMessage(getTilePos(), DefaultRoute.byMetadata(route)).sendToServer();
+        new SortingMachineDefaultRouteChangeMessage(getMenu().tile.getBlockPos(), DefaultRoute.byMetadata(route)).sendToServer();
     }
 
     private void cyclePullMode() {
@@ -136,6 +135,6 @@ public class GuiSortingMachine extends GuiTeckle<ContainerSortingMachine> {
                 && sortMode != SortMode.COMPARTMENT_PARTIAL_MATCH_SELECTOR) {
             mode = (mode + 1) % PullMode.PULL_MODES.size();
         }
-        new SortingMachinePullModeChangeMessage(getTilePos(), PullMode.create(mode)).sendToServer();
+        new SortingMachinePullModeChangeMessage(getMenu().tile.getBlockPos(), PullMode.create(mode)).sendToServer();
     }
 }

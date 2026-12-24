@@ -28,7 +28,7 @@ public class PullModeSingleSweep extends PullMode {
     public int coolDown = 4;
 
     public PullModeSingleSweep() {
-        super(SINGLE_SWEEP, 208, 42, "pullmode.singlesweep");
+        super(SINGLE_SWEEP, "pullmode.singlesweep");
     }
 
     @Override

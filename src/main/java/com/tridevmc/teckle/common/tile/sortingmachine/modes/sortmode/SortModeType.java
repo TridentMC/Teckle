@@ -16,25 +16,17 @@
 
 package com.tridevmc.teckle.common.tile.sortingmachine.modes.sortmode;
 
-import org.joml.Vector2i;
-
 public enum SortModeType {
-    COMPARTMENT(176, 26, "sortmodetype.compartment", SortMode.COMPARTMENT_FULL_MATCH_SELECTOR, SortMode.COMPARTMENT_FULL_MATCH),
-    SLOT(192, 26, "sortmodetype.slot", SortMode.SLOT_ANY_STACK, SortMode.SLOT_FULL_STACK);
+    COMPARTMENT("sortmodetype.compartment", SortMode.COMPARTMENT_FULL_MATCH_SELECTOR, SortMode.COMPARTMENT_FULL_MATCH),
+    SLOT("sortmodetype.slot", SortMode.SLOT_ANY_STACK, SortMode.SLOT_FULL_STACK);
 
-    private final int x, y, minID, maxID;
+    private final int minID, maxID;
     private final String unlocalizedName;
 
-    SortModeType(int x, int y, String unlocalizedName, int minID, int maxID) {
-        this.x = x;
-        this.y = y;
+    SortModeType(String unlocalizedName, int minID, int maxID) {
         this.unlocalizedName = unlocalizedName;
         this.minID = minID;
         this.maxID = maxID;
-    }
-
-    public Vector2i textureOffset() {
-        return new Vector2i(x, y);
     }
 
     public int minID() {

@@ -25,7 +25,7 @@ public class PullModeAuto extends PullMode {
     public int coolDown = 6;
 
     public PullModeAuto() {
-        super(AUTOMATIC, 208, 58, "pullmode.auto");
+        super(AUTOMATIC, "pullmode.auto");
     }
 
     @Override

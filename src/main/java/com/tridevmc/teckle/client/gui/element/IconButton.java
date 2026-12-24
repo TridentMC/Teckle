@@ -1,39 +1,50 @@
 package com.tridevmc.teckle.client.gui.element;
 
+import com.tridevmc.compound.ui.element.Button;
 import com.tridevmc.compound.ui.element.Sprite;
+import com.tridevmc.compound.ui.element.Tooltip;
 import com.tridevmc.compound.ui.scope.ICompositionScope;
 import com.tridevmc.compound.ui.sprite.IScreenSprite;
+import net.minecraft.ChatFormatting;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 
 import java.util.function.Supplier;
 
-public class IconButton extends MachineButton {
+/**
+ * Button with an icon and tooltip, both are found using a translation key.
+ */
+public class IconButton extends CompositeElement {
 
-    private final IScreenSprite background, highlighted;
-    private final Supplier<IScreenSprite> icon;
+    private final Supplier<String> key;
     private final Runnable onPress;
 
-    public IconButton(IScreenSprite background, IScreenSprite highlighted, Supplier<IScreenSprite> icon,
-                      Supplier<Component> tooltip, Runnable onPress) {
-        super(tooltip);
-        this.background = background;
-        this.highlighted = highlighted;
-        this.icon = icon;
+    public IconButton(Supplier<String> key, Runnable onPress) {
+        this.key = key;
         this.onPress = onPress;
     }
 
     @Override
-    protected void composeContent(ICompositionScope scope) {
-        scope.e(new Sprite(() -> isHovered() ? highlighted : background));
-        scope.e(new Sprite(icon));
+    public void compose(ICompositionScope scope) {
+        var button = new Button();
+        button.setSprites(TeckleSprites.get("widget/button"), TeckleSprites.get("widget/button_highlighted"), TeckleSprites.get("widget/button"));
+        button.addPressListener((x, y) -> onPress.run());
+
+        var tooltip = new Tooltip(this::getDescription);
+        tooltip.setDelay(0);
+        scope.e(tooltip, element -> element.fillSlot(Tooltip.CONTENT_SLOT, content -> content.e(button, icon -> {
+            icon.layout().fixedSize(16, 16);
+            icon.fillSlot(Button.CONTENT_SLOT, face -> face.e(new Sprite(this::getIcon), sprite -> sprite.layout().fixedSize(14, 14)));
+        })));
     }
 
-    @Override
-    protected boolean onPress(boolean rightClick) {
-        if (rightClick)
-            return false;
+    private IScreenSprite getIcon() {
+        return TeckleSprites.get(key.get().replace('.', '/'));
+    }
 
-        onPress.run();
-        return true;
+    private Component getDescription() {
+        var title = Component.translatable(key.get()).withStyle(ChatFormatting.BOLD);
+        var tooltipKey = key.get() + ".tooltip";
+        return Language.getInstance().has(tooltipKey) ? Component.empty().append(title).append("\n").append(Component.translatable(tooltipKey)) : title;
     }
 }

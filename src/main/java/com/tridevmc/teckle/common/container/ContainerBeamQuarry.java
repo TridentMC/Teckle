@@ -14,26 +14,11 @@ public class ContainerBeamQuarry extends TeckleMenu<TileBeamQuarry> {
 
     public ContainerBeamQuarry(int containerId, Inventory inventory, TileBeamQuarry tile) {
         super(TeckleObjects.menuBeamQuarry.get(), containerId, inventory, tile);
+        addHandlerSlots(tile.junkTypes, 6);
+        addHandlerSlots(tile.getJunkSupply().getHandler(), 12);
+        addHandlerSlots(tile.getBufferData().getHandler(), 25);
 
-        for (int i = 0; i < 2; ++i) {
-            for (int j = 0; j < 3; ++j) {
-                addHandlerSlot(tile.junkTypes, j + i * 3, 116 + j * 18, 20 + i * 18);
-            }
-        }
-
-        for (int i = 0; i < 4; ++i) {
-            for (int j = 0; j < 3; ++j) {
-                addHandlerSlot(tile.getJunkSupply().getHandler(), j + i * 3, 116 + j * 18, 74 + i * 18);
-            }
-        }
-
-        for (int i = 0; i < 5; ++i) {
-            for (int j = 0; j < 5; ++j) {
-                addHandlerSlot(tile.getBufferData().getHandler(), j + i * 5, 8 + j * 18, 56 + i * 18);
-            }
-        }
-
-        addPlayerSlots(inventory, 150);
+        addPlayerSlots(inventory);
 
         this.energyLow = sync(() -> tile.getEnergyStored() & 0xFFFF);
         this.energyHigh = sync(() -> tile.getEnergyStored() >>> 16);

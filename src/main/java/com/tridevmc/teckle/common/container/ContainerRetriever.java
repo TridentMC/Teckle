@@ -16,13 +16,9 @@ public class ContainerRetriever extends TeckleMenu<TileRetriever> {
     public ContainerRetriever(int containerId, Inventory inventory, TileRetriever tile) {
         super(TeckleObjects.menuRetriever.get(), containerId, inventory, tile);
 
-        for (int i = 0; i < 3; ++i) {
-            for (int j = 0; j < 3; ++j) {
-                addHandlerSlot(tile.getFilterData().getHandler(), j + i * 3, 62 + j * 18, 17 + i * 18);
-            }
-        }
+        addHandlerSlots(tile.getFilterData().getHandler(), 9);
 
-        addPlayerSlots(inventory, 84);
+        addPlayerSlots(inventory);
 
         this.colour = sync(() -> tile.getColour() == null ? -1 : tile.getColour().getId());
         this.selectorPosition = sync(tile::getSelectorPosition);

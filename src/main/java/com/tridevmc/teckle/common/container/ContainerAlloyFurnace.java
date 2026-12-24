@@ -31,15 +31,8 @@ public class ContainerAlloyFurnace extends TeckleMenu<TileAlloyFurnace> {
     public ContainerAlloyFurnace(int containerId, Inventory inventory, TileAlloyFurnace tile) {
         super(TeckleObjects.menuAlloyFurnace.get(), containerId, inventory, tile);
 
-        // slots for recipe area.
-        for (int i = 0; i < 3; ++i) {
-            for (int j = 0; j < 3; ++j) {
-                addHandlerSlot(tile.getItemHandler(), j + i * 3, 44 + j * 18, 15 + i * 18);
-            }
-        }
-        addHandlerSlot(tile.getItemHandler(), TileAlloyFurnace.FUEL_SLOT, 18, 51);
-        addHandlerSlot(tile.getItemHandler(), TileAlloyFurnace.OUTPUT_SLOT, 146, 33);
-        addPlayerSlots(inventory, 84);
+        addHandlerSlots(tile.getItemHandler(), TileAlloyFurnace.OUTPUT_SLOT + 1);
+        addPlayerSlots(inventory);
 
         this.fuelBurnTime = sync(() -> tile.fuelBurnTime);
         this.cookTime = sync(() -> tile.cookTime);

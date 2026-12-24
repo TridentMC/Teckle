@@ -35,19 +35,9 @@ public class ContainerSortingMachine extends TeckleMenu<TileSortingMachine> {
     public ContainerSortingMachine(int containerId, Inventory inventory, TileSortingMachine tile) {
         super(TeckleObjects.menuSortingMachine.get(), containerId, inventory, tile);
 
-        for (int box = 0; box < 8; box++) {
-            int xS = 11 + ((box & 3) * 40);
-            int yS = 8 + (box > 3 ? 62 : 0);
-            for (int slot = 0; slot < 6; slot++) {
-                int slotNumber = (box * 6) + slot;
-                int xPos = xS + ((slot & 1) * 18);
-                int yPos = yS + ((slot / 2) * 18);
+        addHandlerSlots(tile.getFilterData().getHandler(), 48);
 
-                addHandlerSlot(tile.getFilterData().getHandler(), slotNumber, xPos, yPos);
-            }
-        }
-
-        addPlayerSlots(inventory, 160);
+        addPlayerSlots(inventory);
 
         for (int i = 0; i < colours.length; i++) {
             int compartment = i;

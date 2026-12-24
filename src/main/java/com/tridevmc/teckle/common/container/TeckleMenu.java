@@ -11,6 +11,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
 
+import java.util.List;
 import java.util.function.IntSupplier;
 
 /**
@@ -28,16 +29,18 @@ public abstract class TeckleMenu<T extends BlockEntity> extends CompoundContaine
         this.player = inventory.player;
     }
 
-    protected void addHandlerSlot(AdvancedItemStackHandler handler, int index, int x, int y) {
-        addSlot(new ResourceHandlerSlot(handler, handler::set, index, x, y));
+    protected void addHandlerSlots(AdvancedItemStackHandler handler, int count) {
+        for (var i = 0; i < count; i++) {
+            addSlot(new ResourceHandlerSlot(handler, handler::set, i, 0, 0));
+        }
     }
 
     /**
      * Call this after adding all of the machine slots.
      */
-    protected void addPlayerSlots(Inventory inventory, int y) {
+    protected void addPlayerSlots(Inventory inventory) {
         machineSlots = slots.size();
-        addStandardInventorySlots(inventory, 8, y);
+        addStandardInventorySlots(inventory, 0, 0);
     }
 
     /**
@@ -66,6 +69,14 @@ public abstract class TeckleMenu<T extends BlockEntity> extends CompoundContaine
 
     protected int machineSlots() {
         return machineSlots;
+    }
+
+    public List<Slot> getMachineSlots() {
+        return slots.subList(0, machineSlots);
+    }
+
+    public List<Slot> getPlayerSlots() {
+        return slots.subList(machineSlots, slots.size());
     }
 
     @Override

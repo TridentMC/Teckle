@@ -25,7 +25,7 @@ public class PullModeSingleStep extends PullMode {
     public int coolDown = 4;
 
     public PullModeSingleStep() {
-        super(SINGLE_STEP, 208, 26, "pullmode.singlestep");
+        super(SINGLE_STEP, "pullmode.singlestep");
     }
 
     @Override

@@ -24,6 +24,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
 
 import java.util.List;
 
@@ -38,25 +39,18 @@ public class ContainerFabricator extends TeckleMenu<TileFabricator> {
         super(TeckleObjects.menuFabricator.get(), containerId, inventory, tile);
 
         // slots for the grid, items can only be taken out.
-        for (int i = 0; i < 3; ++i) {
-            for (int j = 0; j < 3; ++j) {
-                addSlot(new net.neoforged.neoforge.transfer.item.ResourceHandlerSlot(tile.getCraftingGrid(), tile.getCraftingGrid()::set,
-                        j + i * 3, 8 + j * 18, 17 + i * 18) {
-                    @Override
-                    public boolean mayPlace(ItemStack stack) {
-                        return false;
-                    }
-                });
-            }
+        for (var i = 0; i < GRID_SLOTS; i++) {
+            addSlot(new ResourceHandlerSlot(tile.getCraftingGrid(), tile.getCraftingGrid()::set, i, 0, 0) {
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    return false;
+                }
+            });
         }
 
-        for (int i = 0; i < 3; ++i) {
-            for (int j = 0; j < 3; ++j) {
-                addHandlerSlot(tile.getStackHandler(), j + i * 3, 116 + j * 18, 17 + i * 18);
-            }
-        }
+        addHandlerSlots(tile.getStackHandler(), 9);
 
-        addPlayerSlots(inventory, 84);
+        addPlayerSlots(inventory);
     }
 
     @Override

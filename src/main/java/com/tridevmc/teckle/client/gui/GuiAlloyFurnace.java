@@ -16,40 +16,75 @@
 
 package com.tridevmc.teckle.client.gui;
 
-import com.tridevmc.compound.ui.element.Sprite;
+import com.tridevmc.compound.ui.element.Column;
+import com.tridevmc.compound.ui.element.InventorySlot;
+import com.tridevmc.compound.ui.element.Row;
+import com.tridevmc.compound.ui.element.Spacer;
+import com.tridevmc.compound.ui.layout.Alignment;
 import com.tridevmc.compound.ui.scope.ICompositionScope;
-import com.tridevmc.compound.ui.sprite.IScreenSprite;
-import com.tridevmc.teckle.client.gui.base.GuiTeckle;
+import com.tridevmc.compound.ui.screen.ComposedUIContainer;
+import com.tridevmc.teckle.client.gui.element.MachinePanel;
+import com.tridevmc.teckle.client.gui.element.LargeSlot;
+import com.tridevmc.teckle.client.gui.element.SlotGrid;
+import com.tridevmc.teckle.client.gui.element.SpriteProgress;
 import com.tridevmc.teckle.common.container.ContainerAlloyFurnace;
 import com.tridevmc.teckle.common.tile.TileAlloyFurnace;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
-public class GuiAlloyFurnace extends GuiTeckle<ContainerAlloyFurnace> {
+public class GuiAlloyFurnace extends ComposedUIContainer<ContainerAlloyFurnace> {
+
+    private final SpriteProgress flame = new SpriteProgress("alloyfurnace/flame", "alloyfurnace/flame_lit", 14, 14, true);
+    private final SpriteProgress arrow = new SpriteProgress("alloyfurnace/arrow", "alloyfurnace/arrow_lit", 23, 17, false);
 
     public GuiAlloyFurnace(ContainerAlloyFurnace menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, "alloyfurnace", 166);
+        super(menu, inventory, title);
     }
 
     @Override
-    protected void composeWidgets(ICompositionScope panel) {
-        add(panel, 19, 34, 14, 13, new Sprite(this::getFlame));
-        add(panel, 108, 33, 23, 17, new Sprite(this::getProgress));
+    protected void compose(ICompositionScope scope) {
+        scope.e(new MachinePanel(getMenu(), 166), panel -> panel.fillSlot(MachinePanel.CONTENT_SLOT, this::composeMachine));
     }
 
-    private IScreenSprite getFlame() {
+    private void composeMachine(ICompositionScope scope) {
+        scope.e(new Row(), row -> {
+            row.layout().margin(8, 14, 0, 0).verticalAlignment(Alignment.CENTER);
+            row.e(new Column(), this::composeFuel);
+            row.e(new Spacer(8, 0));
+            row.e(new SlotGrid(getMenu().getMachineSlots().subList(0, TileAlloyFurnace.INPUT_SLOTS), 3));
+            row.e(new Spacer(11, 0));
+            row.e(arrow, element -> element.layout().margin(0, 1, 0, 0));
+            row.e(new Spacer(10, 0));
+            row.e(new LargeSlot(getMenu().getSlot(TileAlloyFurnace.OUTPUT_SLOT)));
+        });
+    }
+
+    private void composeFuel(ICompositionScope scope) {
+        scope.e(new Spacer(0, 20));
+        scope.e(flame, element -> element.layout().margin(2, 0, 2, 2));
+        scope.e(new InventorySlot(getMenu(), TileAlloyFurnace.FUEL_SLOT));
+    }
+
+    @Override
+    public void containerTick() {
+        super.containerTick();
+        flame.setRevealed(getFlameHeight());
+        arrow.setRevealed(getArrowWidth());
+    }
+
+    private int getFlameHeight() {
         var fuelBurnTime = getMenu().fuelBurnTime.getAsInt();
         if (fuelBurnTime <= 0)
-            return null;
+            return 0;
 
         var fuelWorth = Math.max(getMenu().currentFuelWorth.getAsInt(), 1);
-        var burnLeft = Math.min(fuelBurnTime * 13 / fuelWorth, 12);
-        return sprite(176, 0, 14, 13).crop(0, 12 - burnLeft, 14, burnLeft + 1);
+        // The bottom row of the flame is always empty.
+        return Math.min(fuelBurnTime * 13 / fuelWorth, 12) + 2;
     }
 
-    private IScreenSprite getProgress() {
+    private int getArrowWidth() {
+        // Counts down while it's smelting.
         var cookTime = getMenu().cookTime.getAsInt();
-        var progress = cookTime == 0 ? 23 : cookTime * 24 / TileAlloyFurnace.COOK_TIME;
-        return progress < 23 ? sprite(177, 14, 23 - progress, 17) : null;
+        return cookTime == 0 ? 0 : 23 - cookTime * 24 / TileAlloyFurnace.COOK_TIME;
     }
 }
