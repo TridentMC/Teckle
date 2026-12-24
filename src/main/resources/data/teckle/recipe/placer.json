@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "CAC",
+    "CPC",
+    "CRC"
+  ],
+  "key": {
+    "C": "#c:cobblestones",
+    "A": "#c:chests/wooden",
+    "P": "minecraft:piston",
+    "R": "#c:dusts/redstone"
+  },
+  "result": {
+    "id": "teckle:placer"
+  }
+}
