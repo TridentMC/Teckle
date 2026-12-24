@@ -23,6 +23,7 @@ import com.tridevmc.teckle.api.capabilities.IWorldNetworkAssistant;
 import com.tridevmc.teckle.api.capabilities.WorldNetworkTile;
 import com.tridevmc.teckle.common.TeckleLog;
 import com.tridevmc.teckle.common.helper.ItemHandlers;
+import com.tridevmc.teckle.common.tile.base.TileNetworkMember;
 import com.tridevmc.teckle.common.worldnetwork.common.DropActions;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetwork;
 import com.tridevmc.teckle.common.worldnetwork.common.WorldNetworkDatabase;
@@ -88,6 +89,8 @@ public class ItemNetworkAssistant implements IWorldNetworkAssistant<ItemStack> {
             BlockPos neighbourPos = pos.relative(facing);
             if (!loadChunks && !level.isLoaded(neighbourPos))
                 continue;
+            if (isWaitingToAttach(level, neighbourPos))
+                continue;
 
             if (level.getBlockEntity(neighbourPos) != null && networkTile.canConnectTo(facing)) {
                 if (CapabilityWorldNetworkTile.isPositionNetworkTile(level, neighbourPos, facing.getOpposite())
@@ -98,6 +101,11 @@ public class ItemNetworkAssistant implements IWorldNetworkAssistant<ItemStack> {
         }
 
         return neighbourNodes;
+    }
+
+    // New tiles attach themselves on the next tick, and join everything around them then.
+    private static boolean isWaitingToAttach(Level level, BlockPos pos) {
+        return level.getBlockEntity(pos) instanceof TileNetworkMember member && !member.isAttached();
     }
 
     @Override
@@ -199,7 +207,7 @@ public class ItemNetworkAssistant implements IWorldNetworkAssistant<ItemStack> {
 
     private void addNode(Level level, BlockPos neighbourPos, Direction face, WorldNetworkTile networkTile) {
         IWorldNetwork network = networkTile.getNode().getNetwork();
-        if (level.getBlockEntity(neighbourPos) == null)
+        if (level.getBlockEntity(neighbourPos) == null || isWaitingToAttach(level, neighbourPos))
             return;
 
         if (ItemHandlers.isItemHandler(level, neighbourPos, face)) {
