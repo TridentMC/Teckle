@@ -59,6 +59,7 @@ import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DropExperienceBlock;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -107,6 +108,9 @@ public class TeckleObjects {
     public static final DeferredBlock<DropExperienceBlock> blockNikoliteOre = registerBlock("nikolite_ore",
             p -> new DropExperienceBlock(UniformInt.of(1, 5), p),
             () -> BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(3, 3).requiresCorrectToolForDrops());
+    public static final DeferredBlock<DropExperienceBlock> blockDeepslateNikoliteOre = registerBlock("deepslate_nikolite_ore",
+            p -> new DropExperienceBlock(UniformInt.of(1, 5), p),
+            () -> BlockBehaviour.Properties.of().mapColor(MapColor.DEEPSLATE).strength(4.5F, 3).sound(SoundType.DEEPSLATE).requiresCorrectToolForDrops());
     public static final DeferredBlock<BlockBeamQuarry> blockBeamQuarry = registerBlock("beamquarry",
             BlockBeamQuarry::new, () -> machine(MapColor.METAL, 2));
     public static final DeferredBlock<BlockTransposer> blockBreaker = registerBlock("breaker",

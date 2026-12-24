@@ -1,6 +1,9 @@
 {
   "type": "neoforge:add_features",
   "biomes": "#minecraft:is_overworld",
-  "features": "teckle:nikolite_ore",
+  "features": [
+    "teckle:nikolite_ore",
+    "teckle:nikolite_ore_lower"
+  ],
   "step": "underground_ores"
 }
