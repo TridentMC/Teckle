@@ -54,18 +54,18 @@ public class TileBreaker extends TileTransposer {
     @Override
     protected List<ItemStack> getExtractionData(Direction facing) {
         // Check if the buffer is empty first...
-        for (int i = 0; i < getBufferData().getHandler().getSlots(); i++) {
+        for (var i = 0; i < getBufferData().getHandler().getSlots(); i++) {
             if (!getBufferData().getHandler().getStackInSlot(i).isEmpty()) {
                 return List.of(getBufferData().getHandler().extractItem(i, 1, false));
             }
         }
 
-        BlockPos targetPos = worldPosition.relative(facing.getOpposite());
-        BlockState state = level.getBlockState(targetPos);
+        var targetPos = worldPosition.relative(facing.getOpposite());
+        var state = level.getBlockState(targetPos);
         if (state.isAir() || state.getDestroySpeed(level, targetPos) < 0)
             return List.of();
 
-        List<ItemStack> drops = Block.getDrops(state, (ServerLevel) level, targetPos, level.getBlockEntity(targetPos));
+        var drops = Block.getDrops(state, (ServerLevel) level, targetPos, level.getBlockEntity(targetPos));
         level.destroyBlock(targetPos, false);
         return drops;
     }
